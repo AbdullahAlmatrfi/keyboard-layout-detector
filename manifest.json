@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Keyboard Layout Detector",
-  "version": "5.1",
+  "version": "5.2",
   "description": "Fix Arabic/English keyboard layout mistakes",
   "icons": {
     "16": "assets/icons/icon16.png",
@@ -24,6 +24,7 @@
       "run_at": "document_start",
       "js": [
         "src/content/fa-layout.js",
+        "src/content/engine.js",
         "src/content/content.js"
       ],
       "css": [

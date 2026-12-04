@@ -1,81 +1,68 @@
-// fa-layout.js-> fa stands for "Farsi" (Persian), but the layout is based on the Arabic keyboard, which is commonly used in Persian typing. This script provides functions to convert text between English and Arabic layouts, as well as checks for the presence of Persian and English characters.
-// Arabic keyboard layout mappings for accurate conversion
-// Based on standard Arabic QWERTY keyboard layout
+// Keyboard tables for the Windows "Arabic (101)" layout <-> US English.
+// "fa" is historical (Farsi); the tables describe the Arabic keyboard.
+// Note: the macOS Arabic layout places some keys differently and is not covered.
+(function (root) {
+  // key -> what the same physical key types on the Arabic layout
+  const UNSHIFTED = {
+    '`': 'ذ', q: 'ض', w: 'ص', e: 'ث', r: 'ق', t: 'ف', y: 'غ', u: 'ع', i: 'ه', o: 'خ', p: 'ح',
+    '[': 'ج', ']': 'د', a: 'ش', s: 'س', d: 'ي', f: 'ب', g: 'ل', h: 'ا', j: 'ت', k: 'ن', l: 'م',
+    ';': 'ك', "'": 'ط', z: 'ئ', x: 'ء', c: 'ؤ', v: 'ر', b: 'لا', n: 'ى', m: 'ة', ',': 'و',
+    '.': 'ز', '/': 'ظ'
+  };
 
-const faLayoutMap = {
-    // English to Arabic mappings - Standard Arabic QWERTY layout
-    "q": "ض", "w": "ص", "e": "ث", "r": "ق", "t": "ف", "y": "غ", "u": "ع",
-    "i": "ه", "o": "خ", "p": "ح", "a": "ش", "s": "س", "d": "ي", "f": "ب",
-    "g": "ل", "h": "ا", "j": "ت", "k": "ن", "l": "م", "z": "ئ", "x": "ء",
-    "c": "ؤ", "v": "ر", "b": "لا", "n": "ى", "m": "ة", ",": "و", ".": "ز",
-    "/": "ظ", ";": "ك", "'": "ط", "`": "ذ", "[": "ج", "]": "د",
+  const SHIFTED = {
+    '~': 'ّ', Q: 'َ', W: 'ً', E: 'ُ', R: 'ٌ', T: 'لإ', Y: 'إ', U: '‘',
+    I: '÷', O: '×', P: '؛', '{': '<', '}': '>', A: 'ِ', S: 'ٍ', D: ']', F: '[',
+    G: 'لأ', H: 'أ', J: 'ـ', K: '،', L: '/', Z: '~', X: 'ْ', C: '}', V: '{', B: 'لآ',
+    N: 'آ', M: '’', '<': ',', '>': '.', '?': '؟'
+  };
 
-    // Numbers
-    "0": "۰", "1": "۱", "2": "۲", "3": "۳", "4": "۴",
-    "5": "۵", "6": "۶", "7": "۷", "8": "۸", "9": "۹",
+  const toArabicMap = Object.assign({}, UNSHIFTED, SHIFTED);
 
-    // Special characters
-    "!": "!", "@": "٬", "#": "٫", "$": "﷼", "%": "٪", "^": "×", "&": "،",
-    "*": "*", "(": ")", ")": "(", "-": "-", "_": "ـ", "=": "=", "+": "+",
-    "\\": "\\", "|": "|", "?": "؟", "<": ">", ">": "<", ":": ":", "\"": "\""
-};
+  // Arabic-side single characters that can safely be mapped back to a key.
+  const toKeyMap = {};
+  for (const [key, ar] of Object.entries(toArabicMap)) {
+    if (ar.length === 1) toKeyMap[ar] = key;
+  }
+  // These also appear in ordinary text, so they are left alone by default.
+  const AMBIGUOUS = [',', '.', '<', '>'];
+  // These come from Shift+D/F/C/V/Z/L (a capital letter) or are real brackets.
+  const BRACKETS = ['[', ']', '{', '}', '~', '/'];
+  AMBIGUOUS.forEach(c => delete toKeyMap[c]);
 
-// Create reverse mapping (Arabic to English)
-const enLayoutMap = {};
-for (const [en, ar] of Object.entries(faLayoutMap)) {
-    enLayoutMap[ar] = en;
-}
+  const LIGATURES = [['لأ', 'G', 'gH'], ['لإ', 'T', 'gY'], ['لآ', 'B', 'gN'], ['لا', 'b', 'gh']];
 
-// Explicit mappings for correct character conversion
-enLayoutMap["ي"] = "d";   // ي maps back to d
-enLayoutMap["ب"] = "f";   // ب maps back to f
-// Note: "لا" (lam+alef) is intentionally NOT mapped to 'b' here.
-// split('') decomposes لا into ل→g and ا→h, which correctly reverses
-// the g+h key presses that produce lam+alef when typing words like "night".
-
-// Arabic layout converter object
-const faLayout = {
-    // Convert English text to Arabic (like typing English on Arabic keyboard)
-    fromEn: function (text, includeNumbers) {
-        return text.split('').map(char => {
-            // Skip digits unless explicitly requested (manual Ctrl+Q)
-            if (!includeNumbers && /\d/.test(char)) return char;
-            const lowerChar = char.toLowerCase();
-            if (faLayoutMap[lowerChar]) {
-                return faLayoutMap[lowerChar];
-            }
-            return char; // Return unchanged if no mapping found
-        }).join('');
-    },
-
-    // Convert Arabic text to English — char-by-char (treats لا as ل→g + ا→h).
-    toEn: function (text) {
-        return text.split('').map(char => {
-            if (enLayoutMap[char]) return enLayoutMap[char];
-            return char;
-        }).join('');
-    },
-
-    // Convert Arabic text to English — pre-replace لا as the 'b' key.
-    toEnB: function (text) {
-        const processed = text.replace(/لا/g, 'b');
-        return processed.split('').map(char => {
-            if (enLayoutMap[char]) return enLayoutMap[char];
-            return char;
-        }).join('');
-    },
-
-    // Check if text contains Arabic characters
-    hasPersian: function (text) {
-        return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(text);
-    },
-
-    // Check if text contains English characters that could be converted
-    // Note: digits (0-9) excluded — numbers are not keyboard layout mistakes
-    hasEnglish: function (text) {
-        return /[a-zA-Z]/.test(text);
+  // English keys -> Arabic text. `lower` ignores Shift (auto-capitalised input).
+  function fromEn(text, lower) {
+    let out = '';
+    for (const ch of text) {
+      const k = lower ? ch.toLowerCase() : ch;
+      const mapped = toArabicMap[k] !== undefined ? toArabicMap[k] : toArabicMap[k.toLowerCase()];
+      out += mapped !== undefined ? mapped : ch;
     }
-};
+    return out;
+  }
 
-// Make faLayout available globally for the content script
-window.faLayout = faLayout;
+  // Arabic text -> English keys.
+  // splitLamAlef: treat "لا" as the two keys g+h instead of the single key b.
+  // keepBrackets: leave [ ] { } ~ / as they are.
+  function toEn(text, { splitLamAlef = false, keepBrackets = false } = {}) {
+    let out = '';
+    for (let i = 0; i < text.length;) {
+      const lig = LIGATURES.find(l => text.startsWith(l[0], i));
+      if (lig) {
+        out += splitLamAlef ? lig[2] : lig[1];
+        i += lig[0].length;
+        continue;
+      }
+      const ch = text[i++];
+      if (keepBrackets && BRACKETS.includes(ch)) out += ch;
+      else out += toKeyMap[ch] !== undefined ? toKeyMap[ch] : ch;
+    }
+    return out;
+  }
+
+  const api = { fromEn, toEn };
+  root.faLayout = api;
+  if (typeof module !== 'undefined') module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

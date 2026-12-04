@@ -1,3 +1,13 @@
+# v5.2
+
+- One action: Smart Convert (`Ctrl+Alt`). With text selected it converts exactly the selection. Removed "Fix Current Word" (`Ctrl+Q`) and "Force Fix All" (`Ctrl+Shift+Q`).
+- Whole sentences are converted, including words missing from the dictionary.
+- Fixed Shift characters (أ إ آ ، and capital letters), punctuation, junk two-letter English words and single letters.
+- Replacements keep rich-text formatting; Ctrl+Z no longer overwrites later typing.
+- Fixed the popup reporting "No wrong words found" after a successful fix, and popup actions on pages with iframes.
+- Shortcut fires on release, so AltGr and Ctrl+Alt+key combinations are left alone.
+- Dictionaries load on first use instead of on every page.
+
 # v5.1
 
 - Main feature: project structure refactor into modular folders under src, assets, and data.

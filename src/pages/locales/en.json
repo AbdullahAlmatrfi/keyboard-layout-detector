@@ -63,34 +63,24 @@
     },
     "shortcuts": {
         "label": "Keyboard Shortcuts",
-        "title": "Four shortcuts, every scenario covered",
+        "title": "One shortcut to fix, one to undo",
         "ctrlAlt": {
             "h": "Auto-fix all wrong words",
-            "p": "The main shortcut. Scans the entire focused field, highlights all words typed in the wrong layout, and converts them in one go. Only words that match a dictionary entry are converted — correct words in a mixed sentence are untouched.",
+            "p": "The main shortcut. Scans the entire focused field, highlights the words typed in the wrong layout, and converts them in one go. When a sentence was typed in the wrong layout, unknown words in it are converted too; correct words are left untouched.",
             "label": "Try it — click inside, press Ctrl+Alt",
             "btn": "▶ Try it — Ctrl+Alt works here too",
             "hint": "Expected: my name is Abdullah"
         },
-        "ctrlQ": {
-            "h": "Fix the word at the cursor",
-            "p": "Place your cursor inside a single wrong word and press Ctrl+Q. Only that one word is converted — the rest of the text is ignored. Useful when you spot one mistake mid-sentence without wanting to re-scan everything.",
-            "label": "Click inside a wrong word, then press Ctrl+Q",
-            "btn": "▶ Try it — demo converts the whole field",
-            "hint": "Place cursor inside \"ثءؤهفثي \" → Ctrl+Q → becomes \"excited\""
-        },
-        "ctrlShiftQ": {
-            "h": "Universal convert — no language filter",
-            "p": "Converts every word in the field regardless of dictionary results or language detection. Designed for users writing in languages beyond Arabic and English — Farsi, Urdu, or any other language that shares the Arabic script but is not yet in the dictionary. As the extension expands its language support, this shortcut remains the guaranteed fallback.",
-            "label": "Try it — forces conversion of everything",
-            "btn": "▶ Try it — converts everything, no dictionary",
-            "hint": "No dictionary check — every word remapped",
-            "why": "Why this exists:",
-            "explain1": "only converts words it can verify in the dictionary — this protects intentional bilingual text",
-            "explain2": "removes that filter entirely, making it the universal tool for any script-based layout swap."
+        "selection": {
+            "h": "Convert only what you select",
+            "p": "Select part of the text and press Ctrl+Alt: the selection is converted exactly as typed, with no dictionary check. Use it for a short word the smart mode left alone, a name, or another language that shares the Arabic script. Selecting the whole field behaves like the normal smart mode.",
+            "label": "Select the text, then press Ctrl+Alt",
+            "btn": "▶ Try it",
+            "hint": "Expected: excited"
         },
         "ctrlZ": {
             "h": "Undo the last correction",
-            "p": "Every correction is saved in a per-session stack. Press Ctrl+Z immediately after any correction to restore the original text exactly as it was. Works for all three correction methods. Press multiple times to undo multiple corrections in reverse order.",
+            "p": "Every correction is saved in a per-session stack. Press Ctrl+Z immediately after any correction to restore the original text exactly as it was. It never overwrites text you typed after the correction. Press multiple times to undo multiple corrections in reverse order.",
             "label": "Step 1: Fix it → Step 2: Ctrl+Z to undo",
             "btn": "▶ Step 1: Fix it — then press Ctrl+Z to undo",
             "hint": "Ctrl+Alt fixes it → Ctrl+Z restores the original"
@@ -102,7 +92,7 @@
         "sub": "The extension must be installed and active. Click inside any field below, then press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>.",
         "noteTitle": "Important: this page is a safe demo environment",
         "note1": "Real auto-correction from the extension content script does not run on this page because it is loaded as <code>chrome-extension://...</code>. Chrome isolates extension pages for security, so content scripts are designed to run on regular websites instead.",
-        "note2": "The <strong>Fix it</strong> buttons below simulate the same behavior for learning purposes. To use the real shortcuts on live text fields, open any normal website and press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>, <kbd>Ctrl</kbd>+<kbd>Q</kbd>, or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>. Go to any <strong>www.</strong> website (for example, <strong>www.google.com</strong>) and try it live there."
+        "note2": "The <strong>Fix it</strong> buttons below simulate the same behavior for learning purposes. To use the real shortcuts on live text fields, open any normal website and press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>. Go to any <strong>www.</strong> website (for example, <strong>www.google.com</strong>) and try it live there."
     },
     "indicators": {
         "label": "Visual Feedback",
