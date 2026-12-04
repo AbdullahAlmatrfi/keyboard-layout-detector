@@ -68,3 +68,15 @@ test('only plain words can be stored', () => {
     assert.strictEqual(E.wordKey(bad), null, bad);
   }
 });
+
+test('Arabic letters on punctuation keys are not mistaken for English', () => {
+  const { create, apply } = require('../src/content/engine.js');
+  const engine = create(require('../data/dict-en.json'), require('../data/dict-ar.json'));
+  const fix = text => apply(text, engine.analyze(text).changes);
+  assert.strictEqual(fix('طفشت مرة'), 'طفشت مرة');           // was damaged into 'taj
+  assert.strictEqual(fix("'taj lvm"), 'طفشت مرة');
+  assert.strictEqual(fix(']ui'), 'دعه');
+  for (const kept of ["'til tomorrow", "'hello world' she said", '[note] see below', "the students' work"]) {
+    assert.strictEqual(fix(kept), kept);
+  }
+});

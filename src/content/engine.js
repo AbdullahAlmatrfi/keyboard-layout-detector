@@ -12,7 +12,7 @@
   // The English dictionary holds ~500 junk two-letter entries ("hg", "lh", "td"),
   // so two-letter words are checked against this list instead.
   const EN_TWO = new Set(('am an as at be by do go he hi if in is it me my no of ok on or so to up us we ' +
-    'ad ip tv pc qa ui ux js pm').split(' '));
+    'ad ip tv pc qa ui ux js pm ya').split(' '));
   const EN_EXTRA = new Set(('lol thx pls btw omg idk imo github gmail whatsapp youtube google api url app ' +
     'json html css js supabase react node login logout username emoji wifi online offline').split(' '));
   // Everyday Arabic / Gulf words missing from the dictionary.
@@ -29,6 +29,11 @@
   const coreAr = w => w.replace(EDGE_AR, '');
   const stripMarks = w => w.replace(/[ً-ٰٟـ]/g, '');
   const normAr = w => stripMarks(w).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+
+  // Several Arabic letters sit on punctuation keys. A Latin word that carries one
+  // of these where English would not ("'taj", ",a", "]ui") is probably not English.
+  const oddEdge = w => !/^(['`].*['`]|\[.*\]|\{.*\})$/.test(w) && !/^'(til|em|cause|bout|round)\b/i.test(w) &&
+    /^[,;'`\[\]{}~](?=[A-Za-z])|[A-Za-z][`\[{~]$/.test(w);
 
   function isProtected(token) {
     return /^(https?:\/\/|ftp:\/\/|www\.)/i.test(token) ||      // URL
@@ -150,8 +155,8 @@
 
       const asCore = ar ? coreAr(token) : coreEn(token);
       const newCore = ar ? coreEn(t.converted) : coreAr(t.converted);
-      const asKnown = ar ? knownAr(asCore) : knownEn(asCore);
-      const newKnown = ar ? knownEn(newCore) : knownAr(newCore);
+      let asKnown = ar ? knownAr(asCore) : knownEn(asCore);
+      let newKnown = ar ? knownEn(newCore) : knownAr(newCore);
       const letters = [...token].length;
 
       const arCore = normAr(ar ? asCore : newCore);
@@ -160,6 +165,15 @@
       // Punctuation keys inside a Latin "word" (hg[hlum) are Arabic letters.
       const innerKeys = !ar && /[A-Za-z][\[\];`'][A-Za-z\[\];`']/.test(token) && !knownEn(asCore);
       if (innerKeys) t.delta += 2;
+      // delta > 0 favours the converted reading.
+      if (ar && oddEdge(t.converted)) {
+        newKnown = false;
+        t.delta -= 2;
+      }
+      if (!ar && oddEdge(token)) {
+        asKnown = false;
+        t.delta += 2;
+      }
 
       if (letters === 1 || newCore.length === 0) t.kind = 'follow';
       else if (asKnown && newKnown) t.kind = 'ambiguous';
