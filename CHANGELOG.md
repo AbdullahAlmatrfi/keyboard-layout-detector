@@ -1,3 +1,10 @@
+# v5.3
+
+- My words: names and slang you teach the extension are stored on your device and respected by Smart Convert. View, add and delete them in the popup.
+- The orange "unknown word" label now teaches the extension instead of sending a report to a Google Form. Popup feedback is unchanged.
+- Learns from you: a small manual selection conversion is remembered, and a correction undone twice is left alone afterwards. Undo also forgets a freshly learned word.
+- Letter-sequence model upgraded from pairs to triples, so words missing from the dictionary are guessed better.
+
 # v5.2
 
 - One action: Smart Convert (`Ctrl+Alt`). With text selected it converts exactly the selection. Removed "Fix Current Word" (`Ctrl+Q`) and "Force Fix All" (`Ctrl+Shift+Q`).

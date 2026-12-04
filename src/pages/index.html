@@ -233,9 +233,7 @@
             <div class="indicator-card orange">
                 <div class="indicator-badge badge-orange" data-i18n="indicators.orange.badge">🟠 Orange Box</div>
                 <h3 data-i18n="indicators.orange.h">No dictionary match</h3>
-                <p data-i18n="indicators.orange.p">The word looks like a layout mistake but its converted form isn't in
-                    any dictionary. The extension
-                    won't guess — it flags it instead. Click the label above it to report the correct form.</p>
+                <p data-i18n="indicators.orange.p">The word looks like a layout mistake but its converted form isn't recognised. The extension won't guess — it flags it instead. Click the label above it to teach it the correct form.</p>
             </div>
             <div class="indicator-card purple">
                 <div class="indicator-badge badge-purple" data-i18n="indicators.purple.badge">💬 Toast</div>
@@ -260,10 +258,8 @@
     <!-- ─── ORANGE BOX + REPORT ─── -->
     <section class="section" id="report">
         <div class="section-label" data-i18n="report.label">Unknown Words</div>
-        <div class="section-title" data-i18n="report.title">Flag, report, improve</div>
-        <p class="section-sub" data-i18n="report.sub">When a word can't be matched to any dictionary entry, the
-            extension flags it instead of
-            guessing. You can report the correct form to help improve the dictionary for everyone.</p>
+        <div class="section-title" data-i18n="report.title">Flag, teach, remember</div>
+        <p class="section-sub" data-i18n="report.sub">When a word isn't recognised, the extension flags it instead of guessing. You can teach it once and it remembers, on your device only.</p>
 
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:32px; align-items:start;" class="report-layout">
             <div>
@@ -285,26 +281,18 @@
                     <div class="step-num">2</div>
                     <div>
                         <h4 data-i18n="report.s2.h">Floating label shows</h4>
-                        <p data-i18n="report.s2.p">"⚠ not in dictionary — click to add 👆" appears above the box. Hover
-                            it to keep it visible.
-                            It auto-fades after 3 seconds.</p>
+                        <p data-i18n="report.s2.p">"⚠ unknown word — click to teach me 👆" appears above the box. Hover it to keep it visible. It auto-fades after 3 seconds.</p>
                     </div>
                 </div>
                 <div class="report-step">
                     <div class="step-num">3</div>
                     <div>
-                        <h4 data-i18n="report.s3.h">Click to open report panel</h4>
-                        <p data-i18n="report.s3.p">A panel appears anchored to the field. Type what the word should have
-                            been and submit — your
-                            correction goes directly into the dictionary improvement queue.</p>
+                        <h4 data-i18n="report.s3.h">Click to teach it</h4>
+                        <p data-i18n="report.s3.p">Choose "Convert & remember" or "Keep as is". The word is saved in My words on your device and is never sent anywhere.</p>
                     </div>
                 </div>
             </div>
         </div>
-
-        <!-- report panel screenshot -->
-        <img src="../../assets/screenshots/ss-report-panel.png"
-            alt="Report panel open showing the correction input form" class="ss-real mt-32">
     </section>
 
     <hr class="divider">
@@ -330,9 +318,7 @@
                     <div class="feat-icon">💬</div>
                     <div>
                         <h4 data-i18n="popup.f2.h">Send feedback</h4>
-                        <p data-i18n="popup.f2.p">Opens a form to send suggestions, bug reports, or missing word
-                            requests directly to the
-                            developer.</p>
+                        <p data-i18n="popup.f2.p">Report a bug or suggest something to the developer. Words you teach the extension are listed under My words and stay on your device.</p>
                     </div>
                 </li>
                 <li>
@@ -537,7 +523,7 @@
                 View on GitHub</a>
         </div>
         <p class="feedback-cta-help">
-            Need help or want to report feedback? Open the extension popup and tap
+            Need help or want to send feedback? Open the extension popup and tap
             <a href="#popup" class="feedback-cta-link">Send Feedback</a>.
         </p>
     </section>

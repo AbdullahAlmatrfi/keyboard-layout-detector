@@ -41,3 +41,30 @@ test('force mode converts everything given to it', () => {
   assert.strictEqual(fix('b', { force: true }), 'لا');
   assert.strictEqual(fix('hello', { force: true }), 'اثممخ');
 });
+
+test('personal words override the dictionaries', () => {
+  const own = E.create(require('../data/dict-en.json'), require('../data/dict-ar.json'));
+  const run = text => E.apply(text, own.analyze(text).changes);
+
+  assert.strictEqual(run('b'), 'b');
+  own.setPersonal(['لا']);
+  assert.strictEqual(run('b'), 'لا');
+  assert.strictEqual(run('plan b and option c'), 'plan b and option c');
+
+  own.setPersonal(['اشي']);
+  assert.strictEqual(run('he had a car'), 'he had a car');
+
+  const gibberish = 'hgsbl';
+  own.setPersonal([gibberish]);
+  assert.strictEqual(run(gibberish), gibberish);
+  own.setPersonal([]);
+  assert.strictEqual(run(gibberish), 'السلام');
+});
+
+test('only plain words can be stored', () => {
+  assert.strictEqual(E.wordKey('Kubectl,'), 'kubectl');
+  assert.strictEqual(E.wordKey('يَمديك؟'), 'يمديك');
+  for (const bad of ['a@b.com', 'pass123', 'two words', 'x', '', 'hg[hlum']) {
+    assert.strictEqual(E.wordKey(bad), null, bad);
+  }
+});

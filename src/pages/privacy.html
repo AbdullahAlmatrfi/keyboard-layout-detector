@@ -216,8 +216,7 @@
                 <li class="ok" data-i18n="short.localOnly">Using shortcuts (Ctrl+Alt, Ctrl+Z)
                     edits text locally in your own page only.</li>
                 <li class="ok" data-i18n="short.noServer">No text is sent to servers during normal fixing.</li>
-                <li class="warn" data-i18n="short.onlySubmit">Data leaves your browser only when you explicitly submit
-                    feedback/report forms to improve dictionary accuracy and fix reported bugs.</li>
+                <li class="warn" data-i18n="short.onlySubmit">Data leaves your browser only when you press Send in the popup feedback form. Words you teach the extension never leave your device.</li>
             </ul>
         </section>
 
@@ -232,8 +231,7 @@
                     edge cases that dictionaries miss.</li>
                 <li data-i18n="why.feedback2">Feedback also helps fix bugs faster by showing which page context
                     triggered a problem.</li>
-                <li class="ok" data-i18n="why.reassure">You stay in control: correction is local, and data is sent only
-                    when you choose to submit to improve dictionary accuracy and fix bugs.</li>
+                <li class="ok" data-i18n="why.reassure">You stay in control: correction and learning are local, and data is sent only when you choose to send feedback.</li>
             </ul>
         </section>
 
@@ -259,13 +257,10 @@
                     </ul>
                 </div>
                 <div>
-                    <p><strong data-i18n="flows.report.title">3) In-page wrong-word report</strong></p>
+                    <p><strong data-i18n="flows.report.title">3) Teaching unknown words</strong></p>
                     <ul>
-                        <li data-i18n-html="flows.report.l1">When you report a wrong conversion, the pair <span
-                                class="mono">wrong -&gt; correct</span> is submitted to improve dictionary accuracy and
-                            fix conversion bugs.</li>
-                        <li data-i18n="flows.report.l2">This report is also sent to Google Forms to improve dictionary
-                            quality and fix bugs faster.</li>
+                        <li data-i18n-html="flows.report.l1">Words you teach the extension are saved in <span class="mono">chrome.storage.local.kldMyWords</span> on your device.</li>
+                        <li data-i18n="flows.report.l2">They are never sent anywhere. You can see and delete them under My words in the popup.</li>
                     </ul>
                 </div>
                 <div>
@@ -311,22 +306,19 @@
         <section class="card">
             <h2 data-i18n="permissions.title">Permissions and why they exist</h2>
             <ul>
-                <li data-i18n-html="permissions.l1"><span class="mono">storage</span>: save pause setting, shortcut
-                    context, and feedback draft.</li>
+                <li data-i18n-html="permissions.l1"><span class="mono">storage</span>: save pause setting, shortcut context, feedback draft, and your own words.</li>
                 <li data-i18n-html="permissions.l2"><span class="mono">tabs</span>: read active tab URL/host/title for
                     optional debugging context.</li>
                 <li data-i18n-html="permissions.l3"><span class="mono">&lt;all_urls&gt;</span> content script:
                     keyboard-fix feature must run where you type.</li>
-                <li data-i18n-html="permissions.l4"><span class="mono">https://docs.google.com/*</span>: send
-                    feedback/report submissions to improve dictionary accuracy and fix bugs.</li>
+                <li data-i18n-html="permissions.l4"><span class="mono">https://docs.google.com/*</span>: send the popup feedback form when you press Send.</li>
             </ul>
         </section>
 
         <section class="card">
             <h2 data-i18n="where.title">Where data is sent</h2>
             <ul>
-                <li data-i18n="where.l1">Feedback and report submissions go to Google Forms endpoints controlled by the
-                    project owner to improve dictionary accuracy and fix bugs.</li>
+                <li data-i18n="where.l1">Popup feedback goes to a Google Forms endpoint controlled by the project owner.</li>
                 <li data-i18n="where.l2">No other external analytics endpoint is configured in this extension.</li>
             </ul>
             <p class="warn" data-i18n="where.warn">Only send information you are comfortable sharing.</p>
@@ -339,8 +331,7 @@
             <ul>
                 <li data-i18n="controls.l1">Use shortcuts confidently: correction runs on your device only.</li>
                 <li data-i18n="controls.l2">Edit/remove feedback text before sending.</li>
-                <li data-i18n="controls.l3">Do not use report/feedback features if you do not want any data sent
-                    externally for dictionary improvement and bug fixing.</li>
+                <li data-i18n="controls.l3">Do not use the feedback form if you do not want any data sent externally.</li>
                 <li data-i18n="controls.l4">Use the Pause switch to stop active correction behavior.</li>
             </ul>
         </section>

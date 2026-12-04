@@ -20,7 +20,7 @@ Keyboard Layout Detector is a Chrome extension that detects when text was typed 
 | `لاخ هشته فاخق` | `you write your` | ✅ Fixed |
 | `now i am مخرث` | `now i am love` | ✅ Partial fix — correct words untouched |
 
-If a word cannot be reliably converted (no dictionary match), it is flagged with an orange box so you can review and report it, rather than silently producing wrong text.
+If a word cannot be reliably converted (no dictionary match), it is flagged with an orange box so you can review it and teach it, rather than silently producing wrong text.
 
 ---
 
@@ -31,7 +31,7 @@ If a word cannot be reliably converted (no dictionary match), it is flagged with
 - **Dictionary-backed** — built-in Arabic and English dictionaries prevent false conversions
 - **Visual scan** — animated sweep shows which words will be changed before applying anything
 - **Unknown word flagging** — orange highlight + floating label for words with no valid conversion
-- **Report system** — submit corrections directly from the flag label to improve the dictionary
+- **My words** — teach the extension names and slang; stored on your device only, editable from the popup
 - **One-tap undo** — Ctrl+Z restores the original text at any time after a correction
 ---
 
@@ -63,7 +63,7 @@ Each word is tested against both dictionaries. Words that map to a valid word in
 - 🟠 Orange box — words that could not be matched to any dictionary entry
 
 **Phase 4 — Correction**
-Convertible words are replaced in the text. A toast notification previews the conversions (up to 5 per line; tap `+N more` to expand). Stuck words receive a floating label — hover to keep it, click to open the report panel.
+Convertible words are replaced in the text. A toast notification previews the conversions (up to 5 per line; tap `+N more` to expand). Stuck words receive a floating label — hover to keep it, click to teach the extension that word.
 
 ---
 
@@ -92,13 +92,13 @@ The extension now uses a **Terms-first activation flow**:
 2. User must click **Accept Terms** to activate the extension.
 3. After acceptance, the page redirects to `src/pages/index.html` (How-To).
 4. Until accepted, popup actions and keyboard shortcuts are locked.
-5. Feedback/report sending is allowed only after Terms are accepted.
+5. Feedback sending is allowed only after Terms are accepted.
 
 Privacy model summary:
 
 - Normal correction stays local on the device.
 - No page input text is sent during normal typing correction.
-- Data can leave browser only when user explicitly sends feedback/report, to improve dictionary accuracy and fix bugs.
+- Data can leave the browser only when the user explicitly sends popup feedback. Taught words stay on the device.
 
 ---
 
@@ -188,7 +188,7 @@ Contributions are welcome — bug reports, dictionary additions, and pull reques
 4. Push the branch: `git push origin feature/your-feature`
 5. Open a Pull Request
 
-To report a missing or incorrect dictionary word, use the in-extension report panel (click any orange box after a scan).
+To report a missing or incorrect dictionary word, use **Send Feedback** in the popup. To add a word just for yourself, click the label above an orange box, or use **My words** in the popup.
 
 ---
 

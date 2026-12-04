@@ -4,7 +4,8 @@
 // 1. Each word gets its own evidence: dictionary hit as typed / after conversion.
 // 2. Words without clear evidence (names, slang, missing words) follow the
 //    sentence around them, so a wrongly typed sentence is converted as a whole.
-// 3. A letter-pair model built from the dictionaries is the tie breaker.
+// 3. A three-letter model built from the dictionaries is the tie breaker.
+// The user's own words (kept only on this device) override the dictionaries.
 (function (root) {
   const layout = typeof module !== 'undefined' ? require('./fa-layout.js') : root.faLayout;
 
@@ -38,35 +39,47 @@
       /\d/.test(token) && !LATIN.test(token) && !AR_LETTER.test(token); // numbers
   }
 
-  function trainBigrams(words, alphabet) {
+  function trainTrigrams(words, alphabet) {
     const counts = new Map();
     const totals = new Map();
     for (const word of words) {
       if (!alphabet.test(word)) continue;
-      const w = `^${word}$`;
-      for (let i = 0; i < w.length - 1; i++) {
-        const pair = w[i] + w[i + 1];
-        counts.set(pair, (counts.get(pair) || 0) + 1);
-        totals.set(w[i], (totals.get(w[i]) || 0) + 1);
+      const w = `^^${word}$`;
+      for (let i = 0; i < w.length - 2; i++) {
+        const g = w.slice(i, i + 3);
+        counts.set(g, (counts.get(g) || 0) + 1);
+        totals.set(g.slice(0, 2), (totals.get(g.slice(0, 2)) || 0) + 1);
       }
     }
-    // Average log probability per letter pair; higher means more word-like.
+    // Average log probability per letter triple; higher means more word-like.
     return word => {
-      const w = `^${word}$`;
+      const w = `^^${word}$`;
       let sum = 0;
-      for (let i = 0; i < w.length - 1; i++) {
-        sum += Math.log(((counts.get(w[i] + w[i + 1]) || 0) + 0.1) / ((totals.get(w[i]) || 0) + 4));
+      for (let i = 0; i < w.length - 2; i++) {
+        const g = w.slice(i, i + 3);
+        sum += Math.log(((counts.get(g) || 0) + 0.05) / ((totals.get(g.slice(0, 2)) || 0) + 2));
       }
-      return sum / (w.length - 1);
+      return sum / (w.length - 2);
     };
   }
 
-  function create(enWords, arWords) {
+  // Normalised form of a word that may be stored in the personal list, or null.
+  function wordKey(word) {
+    const raw = String(word).trim();
+    const w = AR_LETTER.test(raw) ? stripMarks(coreAr(raw)) : coreEn(raw).toLowerCase().replace(/’/g, "'");
+    return /^([\u0621-\u064A\u066E-\u06D3]{2,30}|[a-z]{1,29}('?[a-z]+))$/.test(w) ? w : null;
+  }
+
+  function create(enWords, arWords, personal = []) {
+    let mine = new Set();
+    const setPersonal = words => { mine = new Set((words || []).map(wordKey).filter(Boolean)); };
+    const isMine = core => mine.has(wordKey(core));
+    setPersonal(personal);
     const dictEn = new Set(enWords);
     const dictAr = new Set(arWords);
     const dictArNorm = new Set(arWords.map(normAr));
-    const scoreEn = trainBigrams(enWords, /^[a-z]+$/);
-    const scoreAr = trainBigrams(arWords.map(normAr), /^[ء-ي]+$/);
+    const scoreEn = trainTrigrams(enWords, /^[a-z]+$/);
+    const scoreAr = trainTrigrams(arWords.map(normAr), /^[ء-ي]+$/);
 
     function knownEn(word) {
       const w = word.toLowerCase().replace(/’/g, "'");
@@ -103,7 +116,7 @@
         layout.toEn(token, { keepBrackets: true }),
         layout.toEn(token, { keepBrackets: true, splitLamAlef: true })
       ];
-      return variants.find(v => knownEn(coreEn(v))) ||
+      return variants.find(v => isMine(coreEn(v))) || variants.find(v => knownEn(coreEn(v))) ||
         (/^[\[\]{}~\/]/.test(token) && AR_LETTER.test(token[1] || '') ? variants[0] : variants[2]);
     }
 
@@ -111,6 +124,8 @@
     function toArabic(token) {
       const exact = layout.fromEn(token);
       const lower = layout.fromEn(token, true);
+      if (isMine(coreAr(exact))) return exact;
+      if (isMine(coreAr(lower))) return lower;
       if (knownAr(coreAr(exact), false)) return exact;
       if (knownAr(coreAr(lower), false)) return lower;
       if (knownAr(coreAr(exact))) return exact;
@@ -154,6 +169,21 @@
       t.acronym = !ar && /^[A-Z]{2,}$/.test(asCore);
       // Single letters such as "I" or "و" are not evidence either way.
       if (asCore.length === 1 && (t.kind === 'keep' || t.kind === 'convert')) t.kind = 'ambiguous';
+
+      const asMine = isMine(asCore);
+      const newMine = isMine(newCore);
+      if (asMine) {
+        t.kind = newMine ? 'ambiguous' : 'keep';
+      } else if (newMine) {
+        // Taught by the user. If what was typed is also a real word, or is a
+        // single key, the sentence around it still has the last say.
+        if (asKnown || letters === 1 || asCore.length === 1) {
+          t.preferNew = true;
+          if (t.kind !== 'follow') t.kind = 'ambiguous';
+        } else {
+          t.kind = 'convert';
+        }
+      }
       return t;
     }
 
@@ -184,7 +214,7 @@
         } else if (context === 'keep') {
           t.flip = t.kind === 'unknown' && !t.acronym && t.delta > 2.2;
         } else {
-          t.flip = t.kind === 'unknown' && !t.acronym && meanDelta > 0.8 && t.delta > 0;
+          t.flip = !!t.preferNew || t.kind === 'unknown' && !t.acronym && meanDelta > 0.8 && t.delta > 0;
         }
       });
     }
@@ -227,7 +257,9 @@
       };
     }
 
-    return { analyze };
+    const isKnown = word => /[\u0621-\u064A]/.test(word) ? knownAr(coreAr(word)) : knownEn(coreEn(word));
+
+    return { analyze, setPersonal, isKnown };
   }
 
   function apply(text, changes) {
@@ -238,7 +270,7 @@
     return text;
   }
 
-  const api = { create, apply };
+  const api = { create, apply, wordKey };
   root.KLDEngine = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
