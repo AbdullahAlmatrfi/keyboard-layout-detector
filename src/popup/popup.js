@@ -378,3 +378,58 @@ if (termsBtn) {
     openConsentPage();
   });
 }
+
+// ─── My words ──────────────────────────────────────────────────────
+const wordForm = document.getElementById('wordForm');
+const wordInput = document.getElementById('wordInput');
+const wordList = document.getElementById('wordList');
+const wordCount = document.getElementById('wordCount');
+
+function readWords() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(['kldMyWords'], (data) => resolve(data.kldMyWords || []));
+  });
+}
+
+async function renderWords() {
+  const words = await readWords();
+  wordCount.textContent = words.length;
+  wordList.textContent = '';
+  [...words].reverse().forEach((word) => {
+    const item = document.createElement('li');
+    const label = document.createElement('span');
+    label.dir = 'auto';
+    label.textContent = word;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.title = `Remove ${word}`;
+    remove.addEventListener('click', async () => {
+      const current = await readWords();
+      chrome.storage.local.set({ kldMyWords: current.filter((w) => w !== word) }, renderWords);
+    });
+    item.append(label, remove);
+    wordList.appendChild(item);
+  });
+}
+
+wordForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const word = window.KLDEngine.wordKey(wordInput.value);
+  if (!word) {
+    wordInput.style.borderColor = '#ef4444';
+    setTimeout(() => { wordInput.style.borderColor = ''; }, 1200);
+    return;
+  }
+  const words = await readWords();
+  wordInput.value = '';
+  if (!words.includes(word)) {
+    chrome.storage.local.set({ kldMyWords: [...words, word].slice(-2000) }, renderWords);
+  }
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.kldMyWords) renderWords();
+});
+
+renderWords();

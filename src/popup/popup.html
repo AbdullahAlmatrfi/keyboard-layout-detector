@@ -21,8 +21,7 @@
 
     <div class="instructions">
       <p>📝 <strong>Focus on any text field</strong> and use the button below:</p>
-      <p>🔒 Shortcut fixes run locally in your page. Nothing is sent online unless you submit feedback for improving the
-        dictionary</p>
+      <p>🔒 Shortcut fixes run locally in your page. Nothing is sent online unless you send feedback</p>
     </div>
 
     <button id="convertBtn" class="action-btn primary">
@@ -51,19 +50,30 @@
 
     <div class="divider"></div>
 
+    <details class="words-section">
+      <summary>📚 My words (<span id="wordCount">0</span>)</summary>
+      <form id="wordForm" class="word-form">
+        <input id="wordInput" type="text" placeholder="Add a name or word" autocomplete="off">
+        <button type="submit">Add</button>
+      </form>
+      <ul id="wordList" class="word-list"></ul>
+      <div class="feedback-meta-note">Saved on this device only. Never sent anywhere.</div>
+    </details>
+
+    <div class="divider"></div>
+
     <div class="feedback-section">
       <button id="feedbackBtn" class="action-btn feedback">
         <span class="btn-icon">💬</span>
         <div class="btn-content">
           <div class="btn-title">Send Feedback</div>
-          <div class="btn-desc">Help us improve the dictionary</div>
+          <div class="btn-desc">Report a bug or suggest something</div>
         </div>
       </button>
       <div id="feedbackPanel" class="feedback-panel">
         <div class="feedback-type-label">What type of feedback?</div>
         <div id="feedbackTypes" class="feedback-types" role="group" aria-label="Feedback type">
           <button class="feedback-chip active" data-type="bug" type="button">Bug</button>
-          <button class="feedback-chip" data-type="dictionary" type="button">Wrong word</button>
           <button class="feedback-chip" data-type="suggestion" type="button">Suggestion</button>
           <button class="feedback-chip" data-type="ui" type="button">UI/Translation</button>
         </div>
@@ -74,8 +84,7 @@
           <span>I agree to send feedback data for debugging and product improvement.</span>
         </label>
         <div class="feedback-meta-note">Privacy-first by design: normal correction stays on your device only. Feedback
-          sends only what you type plus minimal context (host, language, OS, version, time) to improve dictionary
-          accuracy and fix reported bugs. No page input text,
+          sends only what you type plus minimal context (host, language, OS, version, time) to fix reported bugs. No page input text,
           passwords, or cookies are collected.
         </div>
         <div id="feedbackGateNote" class="feedback-gate-note" hidden>
@@ -88,6 +97,8 @@
 
     <div id="status" class="status"></div>
   </div>
+  <script src="../content/fa-layout.js"></script>
+  <script src="../content/engine.js"></script>
   <script src="popup.js"></script>
 </body>
 

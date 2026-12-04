@@ -643,3 +643,29 @@ textarea.layout-highlight {
 * {
   transition: filter 0.3s ease, background 0.3s ease;
 }
+
+/* Teach panel rows */
+.kld-teach-row { margin-top: 10px; }
+.kld-teach-actions { display: flex; gap: 6px; }
+.kld-teach-actions .kld-report-submit { flex: 1; }
+.kld-teach-actions .kld-teach-keep { background: #475569; }
+
+/* Host pages often style bare div/input/button; keep their rules out of the panel. */
+#kld-report-panel div,
+#kld-report-panel input,
+#kld-report-panel button {
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  float: none !important;
+}
+#kld-report-panel div { margin: 0 !important; padding: 0 !important; width: auto !important; }
+#kld-report-panel input { display: block !important; width: 100% !important; margin: 0 !important; }
+#kld-report-panel .kld-report-header,
+#kld-report-panel .kld-teach-actions { display: flex !important; }
+#kld-report-panel .kld-report-header { margin-bottom: 12px !important; }
+#kld-report-panel .kld-teach-row { margin-top: 10px !important; }
+#kld-report-panel .kld-report-label { margin-bottom: 4px !important; text-transform: none !important; }
+#kld-report-panel .kld-teach-actions { margin-top: 8px !important; }
+#kld-report-panel .kld-teach-actions button { display: block !important; width: auto !important; margin: 0 !important; }
+#kld-report-panel .kld-report-close { display: flex !important; width: 26px !important; height: 26px !important; margin: 0 !important; padding: 0 !important; }

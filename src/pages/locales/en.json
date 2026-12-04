@@ -106,7 +106,7 @@
         "orange": {
             "badge": "🟠 Orange Box",
             "h": "No dictionary match",
-            "p": "The word looks like a layout mistake but its converted form isn't in any dictionary. The extension won't guess — it flags it instead. Click the label above it to report the correct form."
+            "p": "The word looks like a layout mistake but its converted form isn't recognised. The extension won't guess — it flags it instead. Click the label above it to teach it the correct form."
         },
         "purple": {
             "badge": "💬 Toast",
@@ -121,19 +121,19 @@
     },
     "report": {
         "label": "Unknown Words",
-        "title": "Flag, report, improve",
-        "sub": "When a word can't be matched to any dictionary entry, the extension flags it instead of guessing. You can report the correct form to help improve the dictionary for everyone.",
+        "title": "Flag, teach, remember",
+        "sub": "When a word isn't recognised, the extension flags it instead of guessing. You can teach it once and it remembers, on your device only.",
         "s1": {
             "h": "Orange box appears",
             "p": "The word stays in the text unchanged. An orange border surrounds it so you can see exactly which word was flagged."
         },
         "s2": {
             "h": "Floating label shows",
-            "p": "\"⚠ not in dictionary — click to add 👆\" appears above the box. Hover it to keep it visible. It auto-fades after 3 seconds."
+            "p": "\"⚠ unknown word — click to teach me 👆\" appears above the box. Hover it to keep it visible. It auto-fades after 3 seconds."
         },
         "s3": {
-            "h": "Click to open report panel",
-            "p": "A panel appears anchored to the field. Type what the word should have been and submit — your correction goes directly into the dictionary improvement queue."
+            "h": "Click to teach it",
+            "p": "Choose \"Convert & remember\" or \"Keep as is\". The word is saved in My words on your device and is never sent anywhere."
         }
     },
     "popup": {
@@ -146,7 +146,7 @@
         },
         "f2": {
             "h": "Send feedback",
-            "p": "Opens a form to send suggestions, bug reports, or missing word requests directly to the developer."
+            "p": "Report a bug or suggest something to the developer. Words you teach the extension are listed under My words and stay on your device."
         },
         "f3": {
             "h": "Shortcut reference",

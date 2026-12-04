@@ -4,8 +4,6 @@ class ModernLayoutDetector {
     this.termsAccepted = false;
     this._termsToastAt = 0;
     this.undoButton = null;
-    this.currentElement = null;
-    this.currentWordData = null;
     this.undoHistory = [];
     this.isCorrectingNow = false;
     this.pauseExtension = false;
@@ -39,6 +37,9 @@ class ModernLayoutDetector {
           }
           if (area === 'local' && (changes.kldConsentStatus || changes.kldConsentVersion)) {
             this.refreshTermsStatus();
+          }
+          if (area === 'local' && changes.kldMyWords && this.engine) {
+            this.engine.setPersonal(changes.kldMyWords.newValue);
           }
         });
       }
@@ -227,41 +228,6 @@ class ModernLayoutDetector {
     }, 2500);
   }
 
-  // Show a clickable warning toast for words the scanner couldn't convert
-  showClickableReportToast(stuckWords, element, stuckHighlights = []) {
-    const label = stuckWords.length === 1
-      ? `⚠️ "${stuckWords[0]}" wasn't converted — tap to report`
-      : `⚠️ ${stuckWords.length} words weren't converted — tap to report`;
-
-    this.showNotification(label, 'warning', () => {
-      // Hide toast immediately on click
-      if (this.toastEl) this.toastEl.style.opacity = '0';
-      // Fade out orange highlights
-      stuckHighlights.forEach(h => {
-        h.style.transition = 'opacity 0.3s ease';
-        h.style.opacity = '0';
-        setTimeout(() => { if (h.parentNode) h.parentNode.removeChild(h); }, 320);
-      });
-      this.showReportPanel(stuckWords[0], element);
-    });
-
-    // Use breathing animation for this special toast
-    if (this.toastEl) {
-      this.toastEl.classList.add('toast-breathing');
-    }
-
-    // Override auto-hide to give more time to read & click
-    if (this._toastHideTimer) clearTimeout(this._toastHideTimer);
-    this._toastHideTimer = setTimeout(() => {
-      if (this.toastEl) {
-        this.toastEl.classList.remove('toast-breathing');
-        this.toastEl.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
-        this.toastEl.style.opacity = '0';
-        this.toastEl.style.transform = 'translateX(-50%) translateY(8px)';
-      }
-    }, 7000);
-  }
-
   // Create orange highlight boxes for stuck words (not in dictionary)
   createStuckWordHighlights(element, stuckWords) {
     if (!stuckWords.length) return null;
@@ -318,10 +284,10 @@ class ModernLayoutDetector {
     label.className = 'kld-not-in-dict-label';
     const displayWords = words.map(w => (typeof w === 'object' ? w.original : w));
     const line1 = document.createElement('div');
-    line1.textContent = displayWords.length === 1 ? '⚠ not in dictionary' : `⚠ ${displayWords.length} words not in dictionary`;
+    line1.textContent = displayWords.length === 1 ? '⚠ unknown word' : `⚠ ${displayWords.length} unknown words`;
     const line2 = document.createElement('div');
     line2.className = 'kld-not-in-dict-sub';
-    line2.textContent = 'click to add 👆';
+    line2.textContent = 'click to teach me 👆';
     label.appendChild(line1);
     label.appendChild(line2);
 
@@ -349,7 +315,7 @@ class ModernLayoutDetector {
       if (label.parentNode) label.parentNode.removeChild(label);
       // Fade orange box(es) out on click too
       fadeBoxGroup(orangeBox, 'opacity 0.25s ease', '0', 270);
-      this.showReportPanel(words, element);
+      this.showTeachPanel(words, element);
     });
 
     // Animate in
@@ -391,203 +357,125 @@ class ModernLayoutDetector {
     return label;
   }
 
-  // Floating on-page report panel
-  showReportPanel(wrongWordRaw, anchorElement) {
-    // Normalise: always work with {original, converted} objects internally
-    const rawArr = Array.isArray(wrongWordRaw) ? wrongWordRaw : [wrongWordRaw];
-    const words = rawArr.map(w => typeof w === 'string' ? { original: w, converted: '' } : w);
-    // Dismiss any active toast
+  // Floating panel for unknown words. Nothing leaves the device.
+  showTeachPanel(words, element) {
     if (this.toastEl) {
-      this.toastEl.classList.remove('toast-breathing');
-      this.toastEl.style.transition = 'opacity 0.15s ease';
       this.toastEl.style.opacity = '0';
       this.toastEl.style.pointerEvents = 'none';
     }
     if (this._toastHideTimer) { clearTimeout(this._toastHideTimer); this._toastHideTimer = null; }
-
     const existing = document.getElementById('kld-report-panel');
     if (existing) existing.remove();
 
-    const panel = document.createElement('div');
+    const make = (tag, className, text) => {
+      const node = document.createElement(tag);
+      node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    };
+
+    const panel = make('div', 'kld-report-panel');
     panel.id = 'kld-report-panel';
-    panel.className = 'kld-report-panel';
-
-    // Header
-    const header = document.createElement('div');
-    header.className = 'kld-report-header';
-    const title = document.createElement('div');
-    title.className = 'kld-report-title';
-    title.textContent = '📝 Report missing word';
-    const closeBtn = document.createElement('button');
-    closeBtn.className = 'kld-report-close';
-    closeBtn.textContent = '×';
-    closeBtn.addEventListener('click', () => panel.remove());
-    header.appendChild(title);
-    header.appendChild(closeBtn);
-
-    // Wrong word — text field for one word, dropdown for multiple
-    const wrongLabel = document.createElement('div');
-    wrongLabel.className = 'kld-report-label';
-    wrongLabel.textContent = 'Wrong word typed:';
-
-    // Per-word correction map: original → correction (pre-filled with computed conversion)
-    const corrections = Object.fromEntries(words.map(w => [w.original, w.converted || '']));
-
-    let wrongWordEl;
-    if (words.length === 1) {
-      wrongWordEl = document.createElement('input');
-      wrongWordEl.className = 'kld-report-input';
-      wrongWordEl.type = 'text';
-      wrongWordEl.value = words[0].original;
-      wrongWordEl.readOnly = true;
-    } else {
-      wrongWordEl = document.createElement('select');
-      wrongWordEl.className = 'kld-report-input kld-report-select';
-      words.forEach(w => {
-        const opt = document.createElement('option');
-        opt.value = w.original;
-        opt.textContent = w.original;
-        wrongWordEl.appendChild(opt);
-      });
-    }
-
-    // Correct word input — pre-filled with the computed conversion
-    const correctLabel = document.createElement('div');
-    correctLabel.className = 'kld-report-label';
-    correctLabel.textContent = words.length === 1 ? 'Should be:' : `Should be: (word 1 of ${words.length})`;
-    const correctInput = document.createElement('input');
-    correctInput.className = 'kld-report-input';
-    correctInput.type = 'text';
-    correctInput.placeholder = 'Confirm or edit the correct word…';
-    correctInput.value = words[0].converted || '';
-
-    // Small hint under the pre-filled suggestion
-    const hint = document.createElement('div');
-    hint.className = 'kld-report-hint';
-    hint.textContent = 'Is this correct? Edit if needed.';
-    // When dropdown changes: save current correction, load stored one for new selection
-    if (words.length > 1) {
-      let lastSelected = words[0].original;
-      wrongWordEl.addEventListener('change', () => {
-        corrections[lastSelected] = correctInput.value;
-        lastSelected = wrongWordEl.value;
-        correctInput.value = corrections[lastSelected] || '';
-        const idx = wrongWordEl.selectedIndex + 1;
-        correctLabel.textContent = `Should be: (word ${idx} of ${words.length})`;
-        correctInput.style.border = '';
-        correctInput.focus();
-      });
-    }
-
-    // Submit button — sends ALL filled corrections at once
-    const submitBtn = document.createElement('button');
-    submitBtn.className = 'kld-report-submit';
-    submitBtn.textContent = '📤 Submit';
-    submitBtn.addEventListener('click', async () => {
-      corrections[wrongWordEl.value] = correctInput.value;
-
-      const pairs = words.map(w => ({ wrong: w.original, correct: corrections[w.original].trim() })).filter(p => p.correct);
-      if (!pairs.length) {
-        correctInput.style.border = '1.5px solid #ef4444';
-        correctInput.focus();
-        return;
-      }
-      submitBtn.textContent = '⏳ Sending…';
-      submitBtn.disabled = true;
-      for (const { wrong, correct } of pairs) {
-        await this.submitReport(wrong, correct, null);
-      }
-      // Apply conversions directly in the text field (whole words only)
-      if (anchorElement && document.contains(anchorElement)) {
-        const fixes = new Map(pairs.map(p => [p.wrong, p.correct]));
-        const changes = [...this.readText(anchorElement).text.matchAll(/\S+/g)]
-          .filter(m => fixes.has(m[0]) && fixes.get(m[0]) !== m[0])
-          .map(m => ({ start: m.index, end: m.index + m[0].length, original: m[0], converted: fixes.get(m[0]) }));
-        if (changes.length) await this.replaceInElement(anchorElement, changes);
-      }
-      panel.remove();
-      this.showNotification(
-        pairs.length === 1 ? '✅ Reported & converted! Thank you 🙏' : `✅ ${pairs.length} words reported & converted! Thank you 🙏`,
-        'success'
-      );
-    });
-    correctInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') submitBtn.click();
-    });
-
+    const header = make('div', 'kld-report-header');
+    const close = make('button', 'kld-report-close', '×');
+    close.addEventListener('click', () => panel.remove());
+    header.append(make('div', 'kld-report-title', '📚 Teach me'), close);
     panel.appendChild(header);
-    panel.appendChild(wrongLabel);
-    panel.appendChild(wrongWordEl);
-    panel.appendChild(correctLabel);
-    panel.appendChild(correctInput);
-    panel.appendChild(hint);
-    panel.appendChild(submitBtn);
-    (document.body || document.documentElement).appendChild(panel);
 
-    // Always position top-right, right under the browser toolbar / extension icon
+    words.forEach(({ original, converted }) => {
+      const row = make('div', 'kld-teach-row');
+      const input = make('input', 'kld-report-input');
+      input.type = 'text';
+      input.value = converted;
+      const convert = make('button', 'kld-report-submit', 'Convert & remember');
+      const keep = make('button', 'kld-report-submit kld-teach-keep', 'Keep as is');
+      const done = () => {
+        row.remove();
+        if (!panel.querySelector('.kld-teach-row')) panel.remove();
+      };
+
+      convert.addEventListener('click', async () => {
+        const value = input.value.trim();
+        if (!value) { input.focus(); return; }
+        if (!document.contains(element)) { panel.remove(); return; }
+        const text = this.readText(element).text;
+        const changes = [...text.matchAll(/\S+/g)]
+          .filter(m => m[0] === original && value !== original)
+          .map(m => ({ start: m.index, end: m.index + original.length, original, converted: value }));
+        done();
+        if (changes.length) await this.applyCorrections(element, text, changes, { learn: [value] });
+        else await this.learnWords([value]);
+      });
+      keep.addEventListener('click', async () => {
+        done();
+        const added = await this.learnWords([original]);
+        this.showNotification(added.length ? '📚 Saved. I will leave it as it is.' : 'This one cannot be saved.', 'info');
+      });
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') convert.click(); });
+
+      const actions = make('div', 'kld-teach-actions');
+      actions.append(convert, keep);
+      row.append(make('div', 'kld-report-label', original), input, actions);
+      panel.appendChild(row);
+    });
+
+    (document.body || document.documentElement).appendChild(panel);
     panel.style.top = '52px';
     panel.style.right = '12px';
-    panel.style.left = '';
-
-    // Animate in
-    panel.style.opacity = '0';
-    panel.style.transform = 'translateY(8px)';
-    requestAnimationFrame(() => {
-      panel.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
-      panel.style.opacity = '1';
-      panel.style.transform = 'translateY(0)';
-    });
-
-    correctInput.focus();
   }
 
-  async submitReport(wrongWord, correctWord, panel) {
-    const canSend = await this.canSendExternalReports();
-    if (!canSend) {
-      if (panel) panel.remove();
-      this.showNotification('🔒 Local-only mode: accept Terms of Use to send reports.', 'warning', () => {
-        window.open(chrome.runtime.getURL('src/pages/consent.html'), '_blank');
-      });
-      return;
-    }
+  // ─── MY WORDS (stored on this device only) ─────────────────────────
 
-    const FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdkButKdnqvsIuW0e02t2vb32AAipIpwBI2OFIl6VNe9C7fvw/formResponse';
-    const value = `${wrongWord} → ${correctWord}`;
+  async getStored(key, fallback) {
     try {
-      const body = new URLSearchParams();
-      body.append('entry.1321325259', value);
-      await fetch(FORM_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: body.toString()
-      });
-      if (panel) { panel.remove(); this.showNotification('✅ Reported! Thank you 🙏', 'success'); }
-    } catch (e) {
-      // Fallback: open pre-filled form tab
-      const url = `https://docs.google.com/forms/d/e/1FAIpQLSdkButKdnqvsIuW0e02t2vb32AAipIpwBI2OFIl6VNe9C7fvw/viewform?usp=pp_url&entry.1321325259=${encodeURIComponent(value)}`;
-      window.open(url, '_blank');
-      if (panel) panel.remove();
-      this.showNotification('✅ Opening report form…', 'info');
+      const data = await chrome.storage.local.get(key);
+      return data[key] || fallback;
+    } catch (_) {
+      return fallback;
     }
   }
 
-  canSendExternalReports() {
-    return new Promise((resolve) => {
-      try {
-        if (!chrome.storage || !chrome.storage.local) {
-          resolve(false);
-          return;
-        }
+  async setStored(values) {
+    try {
+      await chrome.storage.local.set(values);
+    } catch (_) {
+      // extension reloaded or storage unavailable
+    }
+  }
 
-        chrome.storage.local.get(['kldConsentStatus', 'kldConsentVersion'], (data) => {
-          const accepted = data && data.kldConsentStatus === 'accepted' && data.kldConsentVersion === this.consentVersion;
-          resolve(!!accepted);
-        });
-      } catch (_) {
-        resolve(false);
+  // Returns only the words that were not stored before.
+  async learnWords(words) {
+    const list = await this.getStored('kldMyWords', []);
+    const added = [...new Set(words.map(window.KLDEngine.wordKey).filter(w => w && !list.includes(w)))];
+    if (added.length) {
+      const next = [...list, ...added].slice(-2000);
+      if (this.engine) this.engine.setPersonal(next);
+      await this.setStored({ kldMyWords: next });
+    }
+    return added;
+  }
+
+  async forgetWords(words) {
+    const list = await this.getStored('kldMyWords', []);
+    const next = list.filter(w => !words.includes(w));
+    if (this.engine) this.engine.setPersonal(next);
+    await this.setStored({ kldMyWords: next });
+  }
+
+  // A word is kept for good once its correction has been undone twice.
+  async noteUndo(words) {
+    const seen = await this.getStored('kldUndoSeen', {});
+    const learn = [];
+    words.map(window.KLDEngine.wordKey).filter(Boolean).forEach(w => {
+      seen[w] = (seen[w] || 0) + 1;
+      if (seen[w] >= 2) {
+        learn.push(w);
+        delete seen[w];
       }
     });
+    await this.setStored({ kldUndoSeen: Object.fromEntries(Object.entries(seen).slice(-200)) });
+    const added = learn.length ? await this.learnWords(learn) : [];
+    if (added.length) this.showNotification(`📚 I will keep "${added.join(', ')}" from now on`, 'info');
   }
 
   // ─── DICTIONARY & VALIDATION ───────────────────────────────────────
@@ -596,8 +484,10 @@ class ModernLayoutDetector {
   ensureEngine() {
     if (!this._enginePromise) {
       const load = file => fetch(chrome.runtime.getURL(file)).then(r => r.json());
-      this._enginePromise = Promise.all([load('data/dict-en.json'), load('data/dict-ar.json')])
-        .then(([en, ar]) => { this.engine = window.KLDEngine.create(en, ar); return this.engine; })
+      this._enginePromise = Promise.all([
+        load('data/dict-en.json'), load('data/dict-ar.json'), this.getStored('kldMyWords', [])
+      ])
+        .then(([en, ar, mine]) => { this.engine = window.KLDEngine.create(en, ar, mine); return this.engine; })
         .catch(e => {
           this._enginePromise = null;
           console.warn('⚠️ Dictionary load failed:', e.message);
@@ -710,7 +600,16 @@ class ModernLayoutDetector {
 
       let count = 0;
       if (result.changes.length) {
-        count = await this.applyCorrections(element, current, result.changes);
+        const options = {};
+        if (force && result.changes.length <= 3) {
+          // Learn from a manual conversion only when whole, unrecognised words were selected.
+          options.learn = result.changes
+            .filter(c => !/\S/.test(current.charAt(c.start - 1) + current.charAt(c.end)) && !engine.isKnown(c.original))
+            .map(c => c.converted);
+        } else if (!force && result.changes.length <= 2) {
+          options.rejectable = result.changes.map(c => c.original);
+        }
+        count = await this.applyCorrections(element, current, result.changes, options);
       }
 
       // Words left alone because nothing recognised them.
@@ -1014,7 +913,7 @@ class ModernLayoutDetector {
   }
 
   // ─── TEXT REPLACEMENT & UNDO ───────────────────────────────────────
-  async applyCorrections(element, before, changes) {
+  async applyCorrections(element, before, changes, { learn = [], rejectable = [] } = {}) {
     changes.forEach(c => {
       if (c.highlightElement) c.highlightElement.style.backgroundColor = '#2ed573';
     });
@@ -1037,11 +936,13 @@ class ModernLayoutDetector {
       const original = before.slice(c.start, c.end);
       return { start, end: start + c.converted.length, original: c.converted, converted: original };
     });
-    this.undoHistory.push({ element, after, inverse });
+    const learned = learn.length ? await this.learnWords(learn) : [];
+    this.undoHistory.push({ element, after, inverse, learned, rejectable });
     if (this.undoHistory.length > 20) this.undoHistory.shift();
 
     const count = changes.length;
-    this.showNotification(`🎉 Corrected ${count} word${count > 1 ? 's' : ''}!`, 'success');
+    const note = learned.length ? ' 📚 Saved to My words' : '';
+    this.showNotification(`🎉 Corrected ${count} word${count > 1 ? 's' : ''}!${note}`, 'success');
     this.showEpicUndoButton();
     return count;
   }
@@ -1092,7 +993,11 @@ class ModernLayoutDetector {
     try {
       this.undoHistory.pop();
       const ok = await this.replaceInElement(last.element, last.inverse);
-      if (ok) this.showNotification('↶ Correction undone', 'info');
+      if (ok) {
+        this.showNotification('↶ Correction undone', 'info');
+        if (last.learned.length) await this.forgetWords(last.learned);
+        else if (last.rejectable.length) await this.noteUndo(last.rejectable);
+      }
       if (!this.undoHistory.length) this.undoButton.style.display = 'none';
       return ok;
     } finally {
