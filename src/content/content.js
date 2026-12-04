@@ -15,25 +15,15 @@ class ModernLayoutDetector {
     this._scrollDismissHandler = null;
     this._scrollDismissTargets = null;
 
-    // Dictionary sets for word validation (L14)
-    this.dictEn = null; // Set of common English words
-    this.dictAr = null; // Set of common Arabic words
-    this.dictsLoaded = false;
-
-    // Whitelists for valid single characters
-    this.arabicSingleWords = new Set(['و']);
-    this.englishSingleWords = new Set(['I', 'i', 'a', 'A']);
+    this.engine = null;         // built from the dictionaries on first use
+    this._enginePromise = null;
+    this._shortcutArmed = false;
 
     this.init();
   }
 
   async init() {
     try {
-      // Initialize without external libraries
-
-      // Load dictionaries for word validation (L14)
-      this.loadDictionaries();
-
       // Load pause setting from chrome.storage
       if (window.chrome && chrome.storage && chrome.storage.sync) {
         chrome.storage.sync.get(['pauseExtension'], (data) => {
@@ -56,48 +46,52 @@ class ModernLayoutDetector {
       // Listen for messages from popup (guarded for restricted pages)
       if (chrome.runtime && chrome.runtime.onMessage) {
         chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+          // Every frame gets this message but only the first reply counts, so the
+          // frame holding the focused field answers; the top frame answers late
+          // as a fallback.
+          const owns = request.action === 'convert'
+            ? this.isInputElement(document.activeElement)
+            : this.undoHistory.length > 0;
+          if (!owns) {
+            if (window !== window.top) return false;
+            // If focus is inside a child frame, give that frame time to finish.
+            const inChildFrame = /^I?FRAME$/.test(document.activeElement && document.activeElement.tagName);
+            setTimeout(() => sendResponse({ success: false, hasUndo: false, message: 'No input field is focused' }),
+              inChildFrame ? 5000 : 250);
+            return true;
+          }
+
           if (!this.termsAccepted) {
             sendResponse({ success: false, message: 'Accept Terms of Use to activate extension.' });
-            return;
+            return false;
           }
-
           if (this.pauseExtension) {
             sendResponse({ success: false, message: 'Extension is paused' });
-            return;
+            return false;
           }
 
-          if (request.action === 'fixCurrentWord') {
-            this.fixCurrentWord(sendResponse);
-            return true; // Keep message channel open for async response
-          } else if (request.action === 'autoFixAll') {
-            this.autoFixAllWords(sendResponse);
-            return true; // Keep message channel open for async response
-          } else if (request.action === 'forceFixAll') {
-            this.forceFixAllFromPopup(sendResponse);
-            return true; // Keep message channel open for async response
-          } else if (request.action === 'undo') {
-            const success = this.undoLastCorrection();
-            sendResponse({ success: success });
-            return true;
-          } else if (request.action === 'checkUndo') {
-            sendResponse({ hasUndo: this.undoHistory.length > 0 });
-            return true;
-          } else if (request.action === 'getWordAtCursor') {
-            const el = document.activeElement;
-            if (this.isInputElement(el)) {
-              const found = this.getWordAtCaret(el);
-              sendResponse({ word: found ? found.original : '' });
-            } else {
-              sendResponse({ word: '' });
-            }
+          if (request.action === 'convert') {
+            this.convert(document.activeElement).then(sendResponse);
             return true;
           }
+          if (request.action === 'undo') {
+            this.undoLastCorrection().then(success => sendResponse({ success }));
+            return true;
+          }
+          if (request.action === 'checkUndo') {
+            sendResponse({ hasUndo: true });
+          }
+          return false;
         });
       }
 
       this.createUndoButton();
       // Use capture phase (true) so our shortcuts fire BEFORE sites like Gmail can block them
       document.addEventListener('keydown', this.handleKeydown.bind(this), true);
+      document.addEventListener('keyup', this.handleKeyup.bind(this), true);
+      const disarm = () => { this._shortcutArmed = false; };
+      document.addEventListener('mousedown', disarm, true);
+      window.addEventListener('blur', disarm);
       console.log('🚀 Modern Layout Detector loaded!');
     } catch (e) {
       console.warn('⚠️ Layout Detector: init failed (likely a restricted page):', e.message);
@@ -116,65 +110,6 @@ class ModernLayoutDetector {
     } catch (_) {
       this.termsAccepted = false;
     }
-  }
-
-  // ─── POPUP MESSAGE HANDLERS ───────────────────────────────────────
-
-  // Fix current word at cursor position
-  fixCurrentWord(sendResponse) {
-    try {
-      const element = document.activeElement;
-      if (!this.isInputElement(element)) {
-        sendResponse({ success: false, message: 'No input field is focused' });
-        return;
-      }
-
-      const foundWord = this.getWordAtCaret(element);
-      if (!foundWord) {
-        sendResponse({ success: false, message: 'No word found at cursor' });
-        return;
-      }
-
-      // Apply the word correction (Ctrl+Q is a manual override — always convert)
-      this.currentElement = element;
-      this.currentWordData = foundWord;
-      this.replaceWord();
-
-      this.showNotification(`✅ Fixed: "${foundWord.original}" → "${foundWord.converted}"`, 'success');
-      sendResponse({ success: true, original: foundWord.original, converted: foundWord.converted });
-    } catch (e) {
-      console.warn('⚠️ Fix current word failed:', e.message);
-      sendResponse({ success: false, message: 'An error occurred while fixing the word' });
-    }
-  }
-
-  // Force fix all words from popup (bypass dictionary)
-  async forceFixAllFromPopup(sendResponse) {
-    const element = document.activeElement;
-    if (!this.isInputElement(element)) {
-      sendResponse({ success: false, message: 'No input field is focused' });
-      return;
-    }
-
-    await this.forceFixAllWords(element);
-
-    const convertibleWords = this.findAllConvertibleWords(element);
-    sendResponse({ success: true, count: convertibleWords.length });
-  }
-
-  // Auto-fix all wrong words in the current input field
-  async autoFixAllWords(sendResponse) {
-    const element = document.activeElement;
-    if (!this.isInputElement(element)) {
-      sendResponse({ success: false, message: 'No input field is focused' });
-      return;
-    }
-
-    // startEpicProgressiveHighlighting manages isCorrectingNow internally
-    await this.startEpicProgressiveHighlighting(element);
-
-    const wrongWords = this.findWrongWords(element);
-    sendResponse({ success: true, count: wrongWords.length });
   }
 
   // ─── UI COMPONENTS ─────────────────────────────────────────────────
@@ -331,21 +266,13 @@ class ModernLayoutDetector {
   createStuckWordHighlights(element, stuckWords) {
     if (!stuckWords.length) return null;
     const PAD = 2; // tight — mirror div already gives pixel-perfect size
-    const text = element.value || element.textContent || '';
-    if (!text) return null;
-
     // Collect positions for all stuck words
     const originals = stuckWords.map(s => s.original);
     const positions = [];
-    const tokens = text.split(/(\s+)/);
-    let position = 0;
-    for (const token of tokens) {
-      const trimmed = token.trim();
-      if (originals.includes(trimmed)) {
-        const pos = this.getPreciseWordPosition(element, position, position + token.length);
-        if (pos.width > 0) positions.push(pos);
-      }
-      position += token.length;
+    for (const match of this.readText(element).text.matchAll(/\S+/g)) {
+      if (!originals.includes(match[0])) continue;
+      const pos = this.getPreciseWordPosition(element, match.index, match.index + match[0].length);
+      if (pos.width > 0) positions.push(pos);
     }
     if (!positions.length) return null;
 
@@ -464,29 +391,6 @@ class ModernLayoutDetector {
     return label;
   }
 
-  // Find words that look like layout mistakes but couldn't be converted (missing from dictionary)
-  findStuckWords(element) {
-    const text = element.value || element.textContent || '';
-    if (!text || !this.dictsLoaded) return [];
-
-    const seen = new Set();
-    const stuckWords = [];
-    for (const token of text.split(/\s+/)) {
-      const w = token.trim();
-      if (!w || w.length < 2) continue;
-      if (/^\d+$/.test(w)) continue;
-      if (this.shouldSkipWord(w)) continue;
-      const converted = this.convertText(w);
-      if (converted === w) continue;              // no conversion mapping at all
-      if (this.isRealWord(w)) continue;          // already a valid word
-      if (this.isRealWord(converted)) continue;  // was successfully converted
-      if (seen.has(w)) continue;
-      seen.add(w);
-      stuckWords.push({ original: w, converted });
-    }
-    return stuckWords;
-  }
-
   // Floating on-page report panel
   showReportPanel(wrongWordRaw, anchorElement) {
     // Normalise: always work with {original, converted} objects internally
@@ -593,13 +497,13 @@ class ModernLayoutDetector {
       for (const { wrong, correct } of pairs) {
         await this.submitReport(wrong, correct, null);
       }
-      // Apply conversions directly in the text field
-      if (anchorElement) {
-        let text = anchorElement.value || anchorElement.textContent || '';
-        for (const { wrong, correct } of pairs) {
-          text = text.replace(new RegExp(`(?<![\\w\u0600-\u06ff])${wrong.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w\u0600-\u06ff])`, 'g'), correct);
-        }
-        this.writeToElement(anchorElement, text);
+      // Apply conversions directly in the text field (whole words only)
+      if (anchorElement && document.contains(anchorElement)) {
+        const fixes = new Map(pairs.map(p => [p.wrong, p.correct]));
+        const changes = [...this.readText(anchorElement).text.matchAll(/\S+/g)]
+          .filter(m => fixes.has(m[0]) && fixes.get(m[0]) !== m[0])
+          .map(m => ({ start: m.index, end: m.index + m[0].length, original: m[0], converted: fixes.get(m[0]) }));
+        if (changes.length) await this.replaceInElement(anchorElement, changes);
       }
       panel.remove();
       this.showNotification(
@@ -688,89 +592,19 @@ class ModernLayoutDetector {
 
   // ─── DICTIONARY & VALIDATION ───────────────────────────────────────
 
-  shouldAutoCorrectSingleChar(char, isArabic) {
-    if (isArabic) {
-      return !this.arabicSingleWords.has(char);
-    } else {
-      return !this.englishSingleWords.has(char);
+  // Loaded on first use so that pages and frames which never need it pay nothing.
+  ensureEngine() {
+    if (!this._enginePromise) {
+      const load = file => fetch(chrome.runtime.getURL(file)).then(r => r.json());
+      this._enginePromise = Promise.all([load('data/dict-en.json'), load('data/dict-ar.json')])
+        .then(([en, ar]) => { this.engine = window.KLDEngine.create(en, ar); return this.engine; })
+        .catch(e => {
+          this._enginePromise = null;
+          console.warn('⚠️ Dictionary load failed:', e.message);
+          return null;
+        });
     }
-  }
-
-  // Load dictionary JSON files for word validation (L14)
-  async loadDictionaries() {
-    try {
-      const [enRes, arRes] = await Promise.all([
-        fetch(chrome.runtime.getURL('data/dict-en.json')),
-        fetch(chrome.runtime.getURL('data/dict-ar.json'))
-      ]);
-      const enWords = await enRes.json();
-      const arWords = await arRes.json();
-      this.dictEn = new Set(enWords);
-      this.dictAr = new Set(arWords);
-      this.dictsLoaded = true;
-      console.log(`📖 Dictionaries loaded: ${this.dictEn.size} EN, ${this.dictAr.size} AR`);
-    } catch (e) {
-      console.warn('⚠️ Dictionary load failed, skipping validation:', e.message);
-      this.dictsLoaded = false;
-    }
-  }
-
-  // Check if a converted word is a real word in the target language (L14)
-  isRealWord(word) {
-    // If dictionaries not loaded yet, allow all corrections (graceful fallback)
-    if (!this.dictsLoaded) return true;
-
-    // Single characters are handled by the whitelist, not the dictionary
-    if (word.length === 1) return true;
-
-    const lowerWord = word.toLowerCase();
-
-    if (this.hasArabic(word)) {
-      return this.dictAr.has(word);
-    } else {
-      return this.dictEn.has(lowerWord);
-    }
-  }
-
-  // L9/L10: Skip URLs and emails from correction
-  shouldSkipWord(word) {
-    // URLs: http://, https://, ftp://, www.
-    if (/^(https?:\/\/|ftp:\/\/|www\.)/i.test(word)) return true;
-
-    // Emails: user@domain.com
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(word)) return true;
-
-    // File paths: C:\folder, /usr/bin, ./file
-    if (/^([a-zA-Z]:\\|\/|\.\/|\.\.\/)/i.test(word)) return true;
-
-    return false;
-  }
-
-  shouldAutoCorrect(word, converted) {
-    if (word === converted) return false;
-
-    // L9/L10: Skip URLs, emails
-    if (this.shouldSkipWord(word)) return false;
-
-    // Skip pure-digit words — numbers are not keyboard layout mistakes
-    if (/^\d+$/.test(word)) return false;
-
-    if (word.length === 1) {
-      const isArabic = this.hasArabic(word);
-      return this.shouldAutoCorrectSingleChar(word, isArabic);
-    }
-
-    // L14: Don't convert words already correct in their current language
-    if (this.isRealWord(word)) {
-      return false;
-    }
-
-    // L14: Dictionary validation — only correct if converted result is a real word
-    if (!this.isRealWord(converted)) {
-      return false;
-    }
-
-    return word.length >= 2;
+    return this._enginePromise;
   }
 
   // ─── KEYBOARD SHORTCUTS ────────────────────────────────────────────
@@ -787,160 +621,141 @@ class ModernLayoutDetector {
       // ignore storage issues on restricted pages
     }
   }
-
+  // Ctrl+Alt fires on release, and only if no other key was pressed meanwhile,
+  // so AltGr and Ctrl+Alt+<key> combinations are left to the page.
   handleKeydown(event) {
-    if (!this.termsAccepted) {
-      const isPotentialShortcut = (event.ctrlKey || event.metaKey) && (event.code === 'KeyQ' || event.code === 'KeyZ' || event.altKey || event.shiftKey);
-      if (isPotentialShortcut) {
+    const isModifier = event.key === 'Control' || event.key === 'Alt';
+    if (isModifier && event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey &&
+        !event.getModifierState('AltGraph')) {
+      if (!this.pauseExtension && this.isInputElement(document.activeElement)) {
+        this._shortcutArmed = true;
         event.preventDefault();
-        const now = Date.now();
-        if (now - this._termsToastAt > 2500) {
-          this._termsToastAt = now;
-          this.showNotification('🔒 Accept Terms of Use to activate keyboard shortcuts.', 'warning', () => {
-            window.open(chrome.runtime.getURL('src/pages/consent.html'), '_blank');
-          });
-        }
       }
       return;
     }
+    if (!isModifier) this._shortcutArmed = false;
 
-    if (this.pauseExtension) return;
-    const isQKey = event.code === 'KeyQ' || event.key === 'q' || event.key === 'Q';
-
-    // Ctrl+Z for undo — only intercept if focused on the corrected element
-    // event.code used (not event.key) so shortcuts fire regardless of OS keyboard language (Arabic/English)
-    if ((event.ctrlKey || event.metaKey) && event.code === 'KeyZ' && !event.shiftKey) {
-      const lastEntry = this.undoHistory[this.undoHistory.length - 1];
-      if (lastEntry && document.activeElement === lastEntry.element) {
+    // Ctrl+Z is taken over only while the field still holds exactly what we wrote;
+    // after any further typing the browser's own undo applies.
+    if ((event.ctrlKey || event.metaKey) && event.code === 'KeyZ' && !event.shiftKey && !event.altKey) {
+      if (this.termsAccepted && !this.pauseExtension && this.canUndo(document.activeElement)) {
         this.rememberShortcut('Ctrl+Z');
         event.preventDefault();
         this.undoLastCorrection();
       }
-      return;
     }
+  }
 
-    // Ctrl+Alt for Epic Auto-Fix All
-    if (event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey) {
-      const element = document.activeElement;
-      if (this.isInputElement(element)) {
-        this.rememberShortcut('Ctrl+Alt');
-        event.preventDefault();
-        this.startEpicProgressiveHighlighting(element);
-      }
-      return;
-    }
+  handleKeyup(event) {
+    if (!this._shortcutArmed || (event.key !== 'Control' && event.key !== 'Alt')) return;
+    this._shortcutArmed = false;
+    event.preventDefault();
 
-    // Ctrl+Shift+Q for Force Fix All Words (bypass dictionary)
-    if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && isQKey) {
-      const element = document.activeElement;
-      if (this.isInputElement(element)) {
-        this.rememberShortcut('Ctrl+Shift+Q');
-        event.preventDefault();
-        this.forceFixAllWords(element);
-      }
+    if (!this.termsAccepted) {
+      this.showNotification('🔒 Accept Terms of Use to activate keyboard shortcuts.', 'warning', () => {
+        window.open(chrome.runtime.getURL('src/pages/consent.html'), '_blank');
+      });
       return;
     }
-
-    // Ctrl+Q for Fix Current Word
-    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && isQKey) {
-      const element = document.activeElement;
-      if (this.isInputElement(element)) {
-        this.rememberShortcut('Ctrl+Q');
-        event.preventDefault();
-        this.fixCurrentWord((response) => {
-          if (!response.success) {
-            this.showNotification(`❌ ${response.message}`, 'warning');
-          }
-        });
-      }
-      return;
-    }
+    this.rememberShortcut('Ctrl+Alt');
+    this.convert(document.activeElement);
   }
 
   // ─── SCANNING & CORRECTION FLOWS ──────────────────────────────────
 
-  // Smart auto-fix: scan → highlight → correct all wrong words
-  async startEpicProgressiveHighlighting(element) {
-    if (this.isCorrectingNow) {
-      this.showNotification('⏳ Please wait, correction in progress...', 'warning');
-      return;
-    }
-
+  // The single action. With part of the text selected, the selection is converted
+  // as-is; otherwise the whole field is analysed.
+  async convert(element) {
+    if (!this.isInputElement(element)) return { success: false, message: 'No input field is focused' };
+    if (this.isCorrectingNow) return { success: false, message: 'Correction already in progress' };
     this.isCorrectingNow = true;
 
     try {
-      // B: Run analysis in parallel with the scan animation
-      const wrongWords = this.findWrongWords(element);
-      const stuckWordsList = this.findStuckWords(element);
+      const engine = await this.ensureEngine();
+      if (!engine) {
+        this.showNotification('❌ Could not load the dictionaries. Please try again.', 'warning');
+        return { success: false, message: 'Dictionaries not loaded' };
+      }
 
-      if (wrongWords.length === 0 && stuckWordsList.length === 0) {
+      const text = this.readText(element).text;
+      const selection = this.getSelectionOffsets(element);
+      const force = !!selection &&
+        text.slice(selection.start, selection.end).trim() !== text.trim();
+
+      const analyze = current => {
+        if (!force) return engine.analyze(current);
+        const part = engine.analyze(current.slice(selection.start, selection.end), { force: true });
+        part.changes = part.changes.map(c => ({ ...c, start: c.start + selection.start, end: c.end + selection.start }));
+        return part;
+      };
+
+      const preview = analyze(text);
+      if (!preview.changes.length && !preview.unsure.length) {
         this.showNotification('✅ No wrong words found! Text looks perfect.', 'success');
-        this.isCorrectingNow = false;
-        return;
+        return { success: true, count: 0 };
       }
 
-      // Phase 1: Scanning Animation (A: trimmed to 320ms)
-      const progressBar = this.createEpicScanProgressBar();
-      const scanLine = this.createEpicScanLine(element);
+      await this.playScan(element);
+      if (preview.changes.length) await this.epicHighlightWrongWords(element, preview.changes);
 
-      progressBar.style.transition = 'width 0.3s ease-in-out';
-      progressBar.style.width = '100%';
-      const rect = element.getBoundingClientRect();
-      const style = window.getComputedStyle(element);
-      const paddingLeft = parseInt(style.paddingLeft) || 0;
-      const paddingRight = parseInt(style.paddingRight) || 0;
-      const textAreaWidth = rect.width - paddingLeft - paddingRight;
+      // The user may have typed during the animation: analyse what is there now.
+      const current = this.readText(element).text;
+      if (force && current !== text) {
+        this.removeHighlights(preview.changes);
+        this.showNotification('⚠️ Text changed — please select it again.', 'warning');
+        return { success: false, message: 'Text changed during correction' };
+      }
+      const result = current === text ? preview : analyze(current);
+      if (result !== preview) this.removeHighlights(preview.changes);
 
-      scanLine.style.transition = 'transform 0.3s ease-in-out, opacity 0.3s ease-in-out';
-      scanLine.style.opacity = '1';
-      scanLine.style.transform = `translateX(${textAreaWidth}px)`;
-
-      await this.delay(320);
-
-      // Remove scanning elements
-      document.body.removeChild(progressBar);
-      document.body.removeChild(scanLine);
-
-      // Phase 3: Highlight convertible words, apply corrections, then measure stuck positions
-      // IMPORTANT: createStuckWordHighlights must come AFTER applyEpicCorrectionsWithAnimation
-      // because converted words change text length/width, shifting the stuck words' positions.
-      await this.epicHighlightWrongWords(element, wrongWords);
-      await this.delay(200); // A: was 450+240=690ms
-
-      if (wrongWords.length > 0) {
-        await this.applyEpicCorrectionsWithAnimation(element, wrongWords);
+      let count = 0;
+      if (result.changes.length) {
+        count = await this.applyCorrections(element, current, result.changes);
       }
 
-      // Now the text reflects the post-correction state — positions are accurate
-      const stuckHighlight = stuckWordsList.length > 0
-        ? this.createStuckWordHighlights(element, stuckWordsList)
-        : null;
-
-      // Phase 4: Show "not in dictionary" label — dismiss success toast at same moment to avoid collision
-      if (stuckWordsList.length > 0) {
+      // Words left alone because nothing recognised them.
+      const unsure = result.unsure.filter((w, i, all) => all.findIndex(o => o.original === w.original) === i);
+      const stuckHighlight = unsure.length ? this.createStuckWordHighlights(element, unsure) : null;
+      if (stuckHighlight) {
         setTimeout(() => {
-          // Dismiss the success toast so it doesn't collide with the label
           if (this.toastEl) {
-            this.toastEl.style.transition = 'opacity 0.2s ease';
             this.toastEl.style.opacity = '0';
             this.toastEl.style.pointerEvents = 'none';
-            if (this._toastHideTimer) { clearTimeout(this._toastHideTimer); this._toastHideTimer = null; }
           }
-          if (stuckHighlight) {
-            this.createNotInDictLabel(stuckWordsList, stuckHighlight, element, stuckHighlight);
-          }
+          this.createNotInDictLabel(unsure, stuckHighlight, element, stuckHighlight);
         }, 450);
       }
-
-      // Dismiss-on-scroll: first scroll after scan clears all highlights + toast
-      this._attachScrollDismiss(wrongWords, stuckHighlight);
-
+      this._attachScrollDismiss(result.changes, stuckHighlight);
+      return { success: count > 0 || !result.changes.length, count };
     } catch (e) {
-      console.warn('⚠️ Auto-fix failed:', e.message);
+      console.warn('⚠️ Convert failed:', e.message);
       this.showNotification('❌ Something went wrong. Please try again.', 'warning');
+      return { success: false, message: 'An error occurred' };
     } finally {
       this.isCorrectingNow = false;
     }
+  }
+
+  async playScan(element) {
+    const progressBar = this.createEpicScanProgressBar();
+    const scanLine = this.createEpicScanLine(element);
+    const rect = element.getBoundingClientRect();
+    const style = window.getComputedStyle(element);
+    const width = rect.width - (parseInt(style.paddingLeft) || 0) - (parseInt(style.paddingRight) || 0);
+
+    progressBar.style.transition = 'width 0.3s ease-in-out';
+    progressBar.style.width = '100%';
+    scanLine.style.transition = 'transform 0.3s ease-in-out, opacity 0.3s ease-in-out';
+    scanLine.style.opacity = '1';
+    scanLine.style.transform = `translateX(${width}px)`;
+
+    await this.delay(320);
+    progressBar.remove();
+    scanLine.remove();
+  }
+
+  removeHighlights(words) {
+    words.forEach(w => { if (w.highlightElement) w.highlightElement.remove(); });
   }
 
   createEpicScanProgressBar() {
@@ -969,207 +784,6 @@ class ModernLayoutDetector {
 
     (document.body || document.documentElement).appendChild(scanLine);
     return scanLine;
-  }
-
-  findWrongWords(element) {
-    const text = element.value || element.textContent || '';
-    if (!text) return [];
-
-    const words = text.split(/(\s+)/);
-    const wrongWords = [];
-    let position = 0;
-
-    for (let i = 0; i < words.length; i++) {
-      const word = words[i];
-      const trimmedWord = word.trim();
-
-      if (trimmedWord.length >= 1) {
-        const converted = this.convertText(trimmedWord);
-
-        if (converted !== trimmedWord && this.shouldAutoCorrect(trimmedWord, converted)) {
-          const isArabic = this.hasArabic(trimmedWord);
-
-          wrongWords.push({
-            original: trimmedWord,
-            converted: converted,
-            start: position,
-            end: position + word.length,
-            isArabic: isArabic,
-            wordIndex: i
-          });
-        }
-      }
-
-      position += word.length;
-    }
-
-    return wrongWords;
-  }
-
-  // Find words that are already correct in their language (for green highlight)
-  findCorrectWords(element) {
-    const text = element.value || element.textContent || '';
-    if (!text || !this.dictsLoaded) return [];
-
-    const words = text.split(/(\s+)/);
-    const correctWords = [];
-    let position = 0;
-
-    for (let i = 0; i < words.length; i++) {
-      const word = words[i];
-      const trimmedWord = word.trim();
-
-      if (trimmedWord.length >= 2 &&
-        !(/^\d+$/.test(trimmedWord)) &&
-        !this.shouldSkipWord(trimmedWord) &&
-        this.isRealWord(trimmedWord)) {
-        correctWords.push({
-          original: trimmedWord,
-          start: position,
-          end: position + word.length,
-          isArabic: this.hasArabic(trimmedWord)
-        });
-      }
-      position += word.length;
-    }
-    return correctWords;
-  }
-
-  // Create green highlight boxes for already-correct words
-  createCorrectWordHighlights(element, correctWords) {
-    const highlights = [];
-    const PAD = 3;
-    for (const wordData of correctWords) {
-      const pos = this.getPreciseWordPosition(element, wordData.start, wordData.end);
-      const h = document.createElement('div');
-      h.className = 'correct-word-highlight';
-      h.style.left = (pos.x - PAD) + 'px';
-      h.style.top = (pos.y - PAD) + 'px';
-      h.style.width = (pos.width + PAD * 2) + 'px';
-      h.style.height = (pos.height + PAD * 2) + 'px';
-      (document.body || document.documentElement).appendChild(h);
-      highlights.push(h);
-      requestAnimationFrame(() => {
-        h.style.transition = 'all 0.35s ease-out';
-        h.style.opacity = '1';
-        h.style.transform = 'scale(1)';
-      });
-    }
-    return highlights;
-  }
-
-  // Find ALL convertible words, bypassing dictionary validation (for Ctrl+Shift+Q force fix)
-  findAllConvertibleWords(element) {
-    const text = element.value || element.textContent || '';
-    if (!text) return [];
-
-    const words = text.split(/(\s+)/);
-    const convertibleWords = [];
-    let position = 0;
-
-    for (let i = 0; i < words.length; i++) {
-      const word = words[i];
-      const trimmedWord = word.trim();
-
-      if (trimmedWord.length >= 1) {
-        // Skip pure-digit words — numbers are never layout mistakes
-        if (/^\d+$/.test(trimmedWord)) {
-          position += word.length;
-          continue;
-        }
-
-        // Skip URLs, emails, file paths
-        if (this.shouldSkipWord(trimmedWord)) {
-          position += word.length;
-          continue;
-        }
-
-        // Skip single chars protected by whitelist (i, a, I, A, و)
-        if (trimmedWord.length === 1) {
-          const isArabic = this.hasArabic(trimmedWord);
-          if (!this.shouldAutoCorrectSingleChar(trimmedWord, isArabic)) {
-            position += word.length;
-            continue;
-          }
-        }
-
-        let converted = this.convertText(trimmedWord);
-        // Also try with numbers included (like manual Ctrl+Q)
-        if (converted === trimmedWord) {
-          converted = this.convertText(trimmedWord, true);
-        }
-
-        // Force convert — no dictionary check, just needs a valid layout conversion
-        if (converted !== trimmedWord) {
-          const isArabic = this.hasArabic(trimmedWord);
-          convertibleWords.push({
-            original: trimmedWord,
-            converted: converted,
-            start: position,
-            end: position + word.length,
-            isArabic: isArabic,
-            wordIndex: i
-          });
-        }
-      }
-
-      position += word.length;
-    }
-
-    return convertibleWords;
-  }
-
-  // Force fix all words — Ctrl+Shift+Q (bypasses dictionary)
-  async forceFixAllWords(element) {
-    if (this.isCorrectingNow) {
-      this.showNotification('⏳ Please wait, correction in progress...', 'warning');
-      return;
-    }
-
-    this.isCorrectingNow = true;
-
-    try {
-      // B: Run analysis in parallel with the scan animation
-      const convertibleWords = this.findAllConvertibleWords(element);
-
-      if (convertibleWords.length === 0) {
-        this.showNotification('✅ No convertible words found.', 'success');
-        this.isCorrectingNow = false;
-        return;
-      }
-
-      // Phase 1: Scanning animation (A: trimmed to 320ms)
-      const progressBar = this.createEpicScanProgressBar();
-      const scanLine = this.createEpicScanLine(element);
-
-      progressBar.style.transition = 'width 0.3s ease-in-out';
-      progressBar.style.width = '100%';
-
-      const rect = element.getBoundingClientRect();
-      const style = window.getComputedStyle(element);
-      const paddingLeft = parseInt(style.paddingLeft) || 0;
-      const paddingRight = parseInt(style.paddingRight) || 0;
-      const textAreaWidth = rect.width - paddingLeft - paddingRight;
-
-      scanLine.style.transition = 'transform 0.3s ease-in-out, opacity 0.3s ease-in-out';
-      scanLine.style.opacity = '1';
-      scanLine.style.transform = `translateX(${textAreaWidth}px)`;
-
-      await this.delay(320);
-
-      document.body.removeChild(progressBar);
-      document.body.removeChild(scanLine);
-
-      // Phase 3: Highlight + Correct
-      await this.epicHighlightWrongWords(element, convertibleWords);
-      await this.delay(200); // A: was 450+240=690ms
-      await this.applyEpicCorrectionsWithAnimation(element, convertibleWords);
-    } catch (e) {
-      console.warn('⚠️ Force fix failed:', e.message);
-      this.showNotification('❌ Something went wrong. Please try again.', 'warning');
-    } finally {
-      this.isCorrectingNow = false;
-    }
   }
 
   // EPIC highlighting with perfect positioning
@@ -1343,9 +957,15 @@ class ModernLayoutDetector {
   // Creates an invisible replica of the element, wraps the target word in a span,
   // and reads the browser's own bounding rect — handles RTL, scroll, kerning, ligatures.
   getPreciseWordPosition(element, start, end) {
+    if (!this.isFormField(element)) {
+      const range = this.makeRange(this.readText(element), start, end);
+      const box = range ? range.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+      return { x: box.left, y: box.top, width: box.width, height: box.height };
+    }
+
     const rect = element.getBoundingClientRect();
     const style = window.getComputedStyle(element);
-    const text = element.value || element.textContent || '';
+    const text = element.value;
 
     const mirror = document.createElement('div');
     const cloneProps = [
@@ -1394,100 +1014,36 @@ class ModernLayoutDetector {
   }
 
   // ─── TEXT REPLACEMENT & UNDO ───────────────────────────────────────
-
-  async applyEpicCorrectionsWithAnimation(element, wrongWords) {
-    // Apply corrections to text
-    const originalText = element.value || element.textContent || '';
-    let correctedText = originalText;
-
-    // Apply corrections from end to start to maintain positions
-    for (let i = wrongWords.length - 1; i >= 0; i--) {
-      const wordData = wrongWords[i];
-      correctedText = correctedText.substring(0, wordData.start) +
-        wordData.converted +
-        correctedText.substring(wordData.end);
-    }
-
-    // Epic correction animation sequence
-    for (let i = 0; i < wrongWords.length; i++) {
-      const wordData = wrongWords[i];
-
-      if (wordData.highlightElement) {
-        wordData.highlightElement.style.transition = 'all 0.12s ease';
-        wordData.highlightElement.style.transform = 'scale(1.3)';
-
-        await this.delay(60);
-
-        wordData.highlightElement.style.transition = 'all 0.15s cubic-bezier(0.68, -0.55, 0.265, 1.55)';
-        wordData.highlightElement.style.backgroundColor = '#2ed573';
-        wordData.highlightElement.style.transform = 'scale(1)';
-
-        await this.delay(90);
-      }
-    }
-
-    // Apply the actual text correction
-    this.writeToElement(element, correctedText);
-
-    // Focus the element to ensure changes are visible
-    element.focus();
-
-    // Save to history
-    this.undoHistory.push({
-      element: element,
-      originalText: originalText,
-      correctedText: correctedText,
-      corrections: wrongWords.map(w => ({
-        original: w.original,
-        converted: w.converted
-      })),
-      timestamp: Date.now()
+  async applyCorrections(element, before, changes) {
+    changes.forEach(c => {
+      if (c.highlightElement) c.highlightElement.style.backgroundColor = '#2ed573';
     });
 
-    // Cleanup: fade out highlights
-    wrongWords.forEach((wordData, i) => {
-      setTimeout(() => {
-        if (wordData.highlightElement) {
-          wordData.highlightElement.style.transition = 'all 0.18s cubic-bezier(0.55, 0.055, 0.675, 0.19)';
-          wordData.highlightElement.style.opacity = '0';
-          wordData.highlightElement.style.transform = 'scale(0.5)';
-        }
-        if (wordData.previewElement) {
-          wordData.previewElement.style.transition = 'all 0.18s cubic-bezier(0.55, 0.055, 0.675, 0.19)';
-          wordData.previewElement.style.opacity = '0';
-          wordData.previewElement.style.transform = 'scale(0.5)';
-        }
-      }, i * 30);
-    });
+    const applied = await this.replaceInElement(element, changes);
+    setTimeout(() => this.removeHighlights(changes), 300);
 
-    setTimeout(() => {
-      wrongWords.forEach(wordData => {
-        if (wordData.highlightElement && document.body.contains(wordData.highlightElement)) {
-          document.body.removeChild(wordData.highlightElement);
-        }
-        if (wordData.previewElement && document.body.contains(wordData.previewElement)) {
-          document.body.removeChild(wordData.previewElement);
-        }
-      });
-    }, 300);
-
-    // Epic success notification
-    const count = wrongWords.length;
-    const arabicCount = wrongWords.filter(w => w.isArabic).length;
-    const englishCount = count - arabicCount;
-
-    let message = `🎉 EPIC SUCCESS! Corrected ${count} word${count > 1 ? 's' : ''}!`;
-    if (arabicCount > 0 && englishCount > 0) {
-      message += ` (${arabicCount} Arabic, ${englishCount} English)`;
+    const expected = window.KLDEngine.apply(before, changes);
+    const after = this.readText(element).text;
+    if (!applied || after !== expected) {
+      this.showNotification('⚠️ This editor blocked part of the fix. Check the text (Ctrl+Z).', 'warning');
+      return 0;
     }
 
-    this.showNotification(message, 'success');
+    // Positions of the new words, so undo can put the originals back.
+    let shift = 0;
+    const inverse = changes.map(c => {
+      const start = c.start + shift;
+      shift += c.converted.length - c.original.length;
+      const original = before.slice(c.start, c.end);
+      return { start, end: start + c.converted.length, original: c.converted, converted: original };
+    });
+    this.undoHistory.push({ element, after, inverse });
+    if (this.undoHistory.length > 20) this.undoHistory.shift();
 
-    // Show undo button with epic animation
+    const count = changes.length;
+    this.showNotification(`🎉 Corrected ${count} word${count > 1 ? 's' : ''}!`, 'success');
     this.showEpicUndoButton();
-
-    // Reset state
-    this.isCorrectingNow = false;
+    return count;
   }
 
   showEpicUndoButton() {
@@ -1518,33 +1074,30 @@ class ModernLayoutDetector {
   delay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
+  canUndo(element) {
+    const last = this.undoHistory[this.undoHistory.length - 1];
+    return !!last && last.element === element && this.readText(element).text === last.after;
+  }
 
-  undoLastCorrection() {
-    if (this.undoHistory.length === 0) return false;
+  async undoLastCorrection() {
+    const last = this.undoHistory[this.undoHistory.length - 1];
+    if (!last || this.isCorrectingNow) return false;
 
-    const lastAction = this.undoHistory.pop();
-    const element = lastAction.element;
-
-    if (element && document.contains(element)) {
-      this.isCorrectingNow = true;
-
-      this.writeToElement(element, lastAction.originalText);
-
-      element.focus();
-      this.showNotification('↶ Correction undone with epic style!', 'info');
-
-      setTimeout(() => {
-        this.isCorrectingNow = false;
-      }, 100);
-
-      return true;
+    if (!document.contains(last.element) || !this.canUndo(last.element)) {
+      this.showNotification('⚠️ Text changed since the fix — nothing was overwritten.', 'warning');
+      return false;
     }
 
-    if (this.undoHistory.length === 0) {
-      this.undoButton.style.display = 'none';
+    this.isCorrectingNow = true;
+    try {
+      this.undoHistory.pop();
+      const ok = await this.replaceInElement(last.element, last.inverse);
+      if (ok) this.showNotification('↶ Correction undone', 'info');
+      if (!this.undoHistory.length) this.undoButton.style.display = 'none';
+      return ok;
+    } finally {
+      this.isCorrectingNow = false;
     }
-
-    return false;
   }
 
   // ─── HIGHLIGHT BOX CREATION ────────────────────────────────────────
@@ -1598,160 +1151,125 @@ class ModernLayoutDetector {
   }
 
   // ─── UTILITIES ─────────────────────────────────────────────────────
-
   isInputElement(element) {
+    if (!element || !element.tagName) return false;
     const tag = element.tagName.toLowerCase();
-    const allowedInputTypes = new Set(['text', 'search', 'email', 'tel', 'url']);
-    return (tag === 'input' && allowedInputTypes.has(element.type)) ||
-      tag === 'textarea' ||
-      element.contentEditable === 'true';
+    if (tag === 'textarea') return !element.readOnly && !element.disabled;
+    if (tag === 'input') {
+      return ['text', 'search', 'email', 'tel', 'url'].includes(element.type) &&
+        !element.readOnly && !element.disabled;
+    }
+    return element.isContentEditable === true;
   }
 
-  hasArabic(text) {
-    return window.faLayout ? window.faLayout.hasPersian(text) : /[\u0600-\u06FF]/.test(text);
+  isFormField(element) {
+    return element.tagName === 'INPUT' || element.tagName === 'TEXTAREA';
   }
 
-  convertText(text, includeNumbers = false) {
-    if (!window.faLayout) {
-      return text;
+  // Plain text of a field. For rich editors, line breaks and blocks become "\n"
+  // and `parts` remembers which text node holds which characters.
+  readText(element) {
+    if (this.isFormField(element)) return { text: element.value, parts: [] };
+
+    let text = '';
+    const parts = [];
+    const newline = () => { if (text && !text.endsWith('\n')) text += '\n'; };
+    const walk = node => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        parts.push({ node, start: text.length, end: text.length + node.data.length });
+        text += node.data;
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.tagName === 'BR') { text += '\n'; return; }
+      if (node !== element && node.contentEditable === 'false') { text += ' '; return; }
+      const block = node !== element && /^(block|list-item|table|flex|grid)/.test(getComputedStyle(node).display);
+      if (block) newline();
+      node.childNodes.forEach(walk);
+      if (block) newline();
+    };
+    walk(element);
+    return { text, parts };
+  }
+
+  makeRange(model, start, end) {
+    const first = model.parts.find(p => start >= p.start && start < p.end);
+    const last = model.parts.find(p => end > p.start && end <= p.end);
+    if (!first || !last) return null;
+    const range = document.createRange();
+    range.setStart(first.node, start - first.start);
+    range.setEnd(last.node, end - last.start);
+    return range;
+  }
+
+  getSelectionOffsets(element) {
+    if (this.isFormField(element)) {
+      const { selectionStart: start, selectionEnd: end } = element; // null for type=email
+      return start !== null && end > start ? { start, end } : null;
+    }
+    const selection = window.getSelection();
+    if (!selection.rangeCount || selection.isCollapsed) return null;
+    const range = selection.getRangeAt(0);
+    let start = null;
+    let end = null;
+    for (const part of this.readText(element).parts) {
+      if (!range.intersectsNode(part.node)) continue;
+      const from = part.node === range.startContainer ? range.startOffset : 0;
+      const to = part.node === range.endContainer ? range.endOffset : part.node.data.length;
+      if (to <= from) continue;
+      if (start === null) start = part.start + from;
+      end = part.start + to;
+    }
+    return start === null ? null : { start, end };
+  }
+
+  // Replaces only the changed words. Uses insertText so that React-style fields
+  // notice the edit, rich formatting survives and native undo keeps working.
+  async replaceInElement(element, changes) {
+    element.focus();
+
+    if (this.isFormField(element)) {
+      const value = element.value;
+      const from = changes[0].start;
+      const to = changes[changes.length - 1].end;
+      const expected = window.KLDEngine.apply(value, changes);
+      const middle = expected.slice(from, expected.length - (value.length - to));
+      const caret = element.selectionEnd;
+
+      if (element.selectionStart !== null) {
+        element.setSelectionRange(from, to);
+        document.execCommand('insertText', false, middle);
+      }
+      if (element.value !== expected) {
+        // type=email has no selection API; go through the native setter.
+        const proto = element.tagName === 'INPUT' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(element, expected);
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (caret !== null) {
+        const next = caret >= to ? caret + expected.length - value.length : Math.min(caret, expected.length);
+        element.setSelectionRange(next, next);
+      }
+      return element.value === expected;
     }
 
-    if (this.hasArabic(text)) {
-      const asB = window.faLayout.toEnB(text);
-      const asGH = window.faLayout.toEn(text);
-
-      if (asB !== text && this.isRealWord(asB)) return asB;
-      if (asGH !== text && this.isRealWord(asGH)) return asGH;
-      return asB !== text ? asB : asGH;
-    } else if (window.faLayout.hasEnglish(text) || (includeNumbers && /\d/.test(text))) {
-      return window.faLayout.fromEn(text, includeNumbers);
-    }
-
-    return text;
-  }
-
-  // Write text to any supported element type.
-  // For plain input/textarea: set .value directly.
-  // For contentEditable: try execCommand('insertText') first so rich-text editors
-  // like CKEditor/Teams intercept it properly, then fall back to textContent.
-  writeToElement(element, text) {
-    if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
-      element.value = text;
-      element.dispatchEvent(new Event('input', { bubbles: true }));
-    } else if (element.contentEditable === 'true') {
-      element.focus();
-      // Try execCommand — works for CKEditor, Teams, Notion, etc.
-      const sel = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      sel.removeAllRanges();
-      sel.addRange(range);
-      const success = document.execCommand('insertText', false, text);
-      // Fallback for apps where execCommand is blocked or unsupported
-      if (!success || element.textContent !== text) {
-        element.textContent = text;
+    // Last word first, so earlier positions stay valid.
+    for (let i = changes.length - 1; i >= 0; i--) {
+      const change = changes[i];
+      const range = this.makeRange(this.readText(element), change.start, change.end);
+      if (!range) return false;
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      await this.delay(0); // lets editors that mirror the selection catch up
+      if (!document.execCommand('insertText', false, change.converted)) {
+        range.deleteContents();
+        range.insertNode(document.createTextNode(change.converted));
         element.dispatchEvent(new Event('input', { bubbles: true }));
       }
     }
-  }
-
-  getCaretPosition(element) {
-    // For input/textarea — use selectionStart
-    if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
-      return element.selectionStart || 0;
-    }
-
-    // For contentEditable — use window.getSelection()
-    const sel = window.getSelection();
-    if (sel.rangeCount > 0) {
-      const range = sel.getRangeAt(0);
-      // Calculate offset relative to the element's full text
-      const preRange = document.createRange();
-      preRange.selectNodeContents(element);
-      preRange.setEnd(range.startContainer, range.startOffset);
-      return preRange.toString().length;
-    }
-
-    return 0;
-  }
-
-  getWordAtCaret(element) {
-    const text = element.value || element.textContent || '';
-    if (!text) return null;
-
-    const caretPos = this.getCaretPosition(element);
-
-    let start = caretPos;
-    let end = caretPos;
-
-    while (start > 0 && !/\s/.test(text[start - 1])) {
-      start--;
-    }
-
-    while (end < text.length && !/\s/.test(text[end])) {
-      end++;
-    }
-
-    const word = text.substring(start, end);
-
-    if (word.length >= 1) {
-      let converted = this.convertText(word);
-      // If no layout conversion found, try including numbers (for manual Ctrl+Q)
-      if (converted === word) {
-        converted = this.convertText(word, true);
-      }
-      // Ctrl+Q is a manual override — convert any word, no dictionary check, no replacedWords gate
-      if (converted !== word) {
-        return {
-          original: word,
-          converted: converted,
-          start: start,
-          end: end,
-          key: `${start}-${word}`
-        };
-      }
-    }
-
-    return null;
-  }
-
-  replaceWord() {
-    if (!this.currentElement || !this.currentWordData) return;
-
-    const element = this.currentElement;
-    const wordData = this.currentWordData;
-
-    // Save to undo history before making changes
-    const originalText = element.value || element.textContent || '';
-    this.undoHistory.push({
-      element: element,
-      originalText: originalText,
-      correctedText: null, // will be set after replacement
-      corrections: [{ original: wordData.original, converted: wordData.converted }],
-      timestamp: Date.now()
-    });
-
-    if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
-      const text = element.value;
-      const newText = text.substring(0, wordData.start) +
-        wordData.converted +
-        text.substring(wordData.end);
-      element.value = newText;
-
-      // Dispatch input event so browser updates cursor tracking
-      element.dispatchEvent(new Event('input', { bubbles: true }));
-
-      element.focus();
-      element.setSelectionRange(wordData.start + wordData.converted.length,
-        wordData.start + wordData.converted.length);
-    } else if (element.contentEditable === 'true') {
-      const text = element.textContent;
-      const newText = text.substring(0, wordData.start) +
-        wordData.converted +
-        text.substring(wordData.end);
-      this.writeToElement(element, newText);
-    }
-
+    window.getSelection().collapseToEnd();
+    return true;
   }
 }
 

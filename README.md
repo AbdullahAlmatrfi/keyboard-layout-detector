@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-green.svg)](manifest.json)
-[![Version](https://img.shields.io/badge/version-4.3-orange.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-5.2-orange.svg)](CHANGELOG.md)
 
 ---
 
@@ -39,13 +39,12 @@ If a word cannot be reliably converted (no dictionary match), it is flagged with
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl + Alt` | Auto-fix all wrong words in the focused field |
-| `Ctrl + Q` | Fix only the word at the current cursor position |
-| `Ctrl + Shift + Q` | **Universal convert** — converts every word regardless of language or dictionary |
-| `Ctrl + Z` | Undo the last correction and restore original text |
+| `Ctrl + Alt` (press and release) | Smart convert the focused field. With part of the text selected, converts exactly the selection |
+| `Ctrl + Z` | Undo the last correction, as long as nothing was typed after it |
 
-> **`Ctrl + Shift + Q` — what it does exactly:**
-> The standard `Ctrl+Alt` scan only converts words it can verify against the built-in Arabic and English dictionaries — words in other languages are skipped to avoid false results. `Ctrl + Shift + Q` removes that filter entirely: it applies the keyboard layout remapping to **every word** in the field, no dictionary check, no language detection. This is designed for users in countries where a third language is involved — for example, someone writing in Farsi, Urdu, or any other language that shares the Arabic script but isn't yet in the dictionary. As the extension expands its language support, this shortcut remains the guaranteed fallback that always works regardless of which language pair is active.
+The smart mode decides per sentence: once a sentence is recognised as typed in the wrong layout, names, slang and other words missing from the dictionary are converted with it. Very short words that are valid in both layouts can stay unchanged when they stand alone; select them and press `Ctrl + Alt`.
+
+The keyboard tables follow the Windows Arabic (101) layout.
 
 ---
 
@@ -125,7 +124,7 @@ Numbers are never treated as layout mistakes.
 | `test123` | Letters convert, digits stay |
 | `0551234567` | Unchanged |
 
-Ctrl+Q (manual mode) can still convert digits to Arabic-Indic numerals if needed.
+Selected text is converted by keyboard position; digits are never changed.
 
 ---
 
@@ -137,7 +136,8 @@ keyboard-layout-detector/
 │   ├── background/
 │   │   └── background.js        # Install/update bootstrap and Terms gate initialization
 │   ├── content/
-│   │   ├── content.js           # Core correction engine and page-level interactions
+│   │   ├── content.js           # Page-level interactions and text replacement
+│   │   ├── engine.js            # Wrong-layout detection (pure logic)
 │   │   ├── fa-layout.js         # Arabic <-> English keyboard mapping
 │   │   └── styles.css           # Injected content-script UI styles
 │   ├── popup/
@@ -169,6 +169,7 @@ keyboard-layout-detector/
 │   ├── icons/                   # Extension icons (16/48/128 + brand icon)
 │   └── screenshots/             # README and docs screenshots
 │
+├── tests/                     # node --test
 ├── manifest.json              # Chrome MV3 manifest
 ├── CHANGELOG.md               # Release notes
 ├── LICENSE                    # MIT license

@@ -9,7 +9,7 @@
             title: 'Keyboard Layout Detector Privacy and Data Use',
             lastUpdated: 'Last updated:',
             'short.title': 'Short answer',
-            'short.localOnly': 'Using shortcuts (Ctrl+Q, Ctrl+Alt, Ctrl+Shift+Q, Ctrl+Z) edits text locally in your own page only.',
+            'short.localOnly': 'Using shortcuts (Ctrl+Alt, Ctrl+Z) edits text locally in your own page only.',
             'short.noServer': 'No text is sent to servers during normal fixing.',
             'short.onlySubmit': 'Data leaves your browser only when you explicitly submit feedback/report forms to improve dictionary accuracy and fix reported bugs.',
 
@@ -76,7 +76,7 @@
             title: 'الخصوصية واستخدام البيانات في Keyboard Layout Detector',
             lastUpdated: 'آخر تحديث:',
             'short.title': 'الخلاصة السريعة',
-            'short.localOnly': 'استخدام الاختصارات (Ctrl+Q و Ctrl+Alt و Ctrl+Shift+Q و Ctrl+Z) يعدل النص محليا داخل صفحتك فقط.',
+            'short.localOnly': 'استخدام الاختصارات (Ctrl+Alt و Ctrl+Z) يعدل النص محليا داخل صفحتك فقط.',
             'short.noServer': 'لا يتم إرسال النص إلى أي خادم أثناء التصحيح العادي.',
             'short.onlySubmit': 'تغادر البيانات متصفحك فقط عند إرسال نموذج الملاحظات أو البلاغ بشكل صريح لتحسين دقة القاموس وإصلاح الأخطاء المبلغ عنها.',
 

@@ -138,8 +138,7 @@
     <!-- ─── SHORTCUTS ─── -->
     <section class="section" id="shortcuts">
         <div id="shortcutsLabel" class="section-label" data-i18n="shortcuts.label">Keyboard Shortcuts</div>
-        <div id="shortcutsTitle" class="section-title" data-i18n="shortcuts.title">Four shortcuts, every scenario
-            covered</div>
+        <div id="shortcutsTitle" class="section-title" data-i18n="shortcuts.title">One shortcut to fix, one to undo</div>
 
         <!-- Ctrl+Alt -->
         <div class="shortcut-block">
@@ -149,8 +148,7 @@
                     <h3 data-i18n="shortcuts.ctrlAlt.h">Auto-fix all wrong words</h3>
                     <p data-i18n="shortcuts.ctrlAlt.p">The main shortcut. Scans the entire focused field, highlights all
                         words typed in the wrong
-                        layout, and converts them in one go. Only words that match a dictionary entry are converted —
-                        correct words in a mixed sentence are untouched.</p>
+                        layout, and converts them in one go. When a sentence was typed in the wrong layout, unknown words in it are converted too; correct words are left untouched.</p>
                 </div>
             </div>
             <div class="sc-body">
@@ -168,69 +166,21 @@
                 alt="After correction — green success toast and undo button visible" class="ss-real mt-16">
         </div>
 
-        <!-- Ctrl+Q -->
+        <!-- Selection -->
         <div class="shortcut-block">
             <div class="sc-header">
-                <div class="sc-keys"><kbd>Ctrl</kbd><kbd>Q</kbd></div>
+                <div class="sc-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd></div>
                 <div class="sc-info">
-                    <h3 data-i18n="shortcuts.ctrlQ.h">Fix the word at the cursor</h3>
-                    <p data-i18n="shortcuts.ctrlQ.p">Place your cursor inside a single wrong word and press Ctrl+Q. Only
-                        that one word is converted —
-                        the rest of the text is ignored. Useful when you spot one mistake mid-sentence without wanting
-                        to re-scan everything.</p>
+                    <h3 data-i18n="shortcuts.selection.h">Convert only what you select</h3>
+                    <p data-i18n="shortcuts.selection.p">Select part of the text and press Ctrl+Alt: the selection is converted exactly as typed, with no dictionary check. Use it for a short word the smart mode left alone, a name, or another language that shares the Arabic script. Selecting the whole field behaves like the normal smart mode.</p>
                 </div>
             </div>
             <div class="sc-body">
                 <div class="sc-demo">
-                    <label data-i18n="shortcuts.ctrlQ.label">Click inside a wrong word, then press Ctrl+Q</label>
-                    <textarea rows="2"
-                        data-fixed="I was excited  to see you today">I was ثءؤهفثي  to see you today</textarea>
-                    <button class="demo-btn full" data-i18n="shortcuts.ctrlQ.btn">▶ Try it — demo converts the whole
-                        field</button>
-                    <div class="hint" data-i18n="shortcuts.ctrlQ.hint">Place cursor inside "ثءؤهفثي " → Ctrl+Q → becomes
-                        "excited"</div>
-                </div>
-                <img src="../../assets/screenshots/ss-ctrlq.png" alt="Single word corrected by Ctrl+Q" class="ss-real">
-            </div>
-        </div>
-
-        <!-- Ctrl+Shift+Q -->
-        <div class="shortcut-block">
-            <div class="sc-header">
-                <div class="sc-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Q</kbd></div>
-                <div class="sc-info">
-                    <h3 data-i18n="shortcuts.ctrlShiftQ.h">Universal convert — no language filter</h3>
-                    <p data-i18n="shortcuts.ctrlShiftQ.p">Converts every word in the field regardless of dictionary
-                        results or language detection. Designed
-                        for users writing in languages beyond Arabic and English — Farsi, Urdu, or any other language
-                        that shares the Arabic script but is not yet in the dictionary. As the extension expands its
-                        language support, this shortcut remains the guaranteed fallback.</p>
-                </div>
-            </div>
-            <div class="sc-body">
-                <div class="sc-demo">
-                    <label data-i18n="shortcuts.ctrlShiftQ.label">Try it — forces conversion of everything</label>
-                    <textarea rows="2"
-                        data-fixed="انا طموح لتسهيل حياه الاخرين و بالقدر المستطاع">hkh 'l,p gjsidg pdhi hghovdk , fhgr]v hglsj'hu</textarea>
-                    <button class="demo-btn full" data-i18n="shortcuts.ctrlShiftQ.btn">▶ Try it — converts everything,
-                        no
-                        dictionary</button>
-                    <div class="hint" data-i18n="shortcuts.ctrlShiftQ.hint">No dictionary check — every word remapped
-                    </div>
-                </div>
-                <div style="background:#0f172a; border:1px solid #1e293b; border-radius:12px; padding:20px;">
-                    <p style="font-size:13px; color:#64748b; line-height:1.7;">
-                        <strong style="color:#f1f5f9;" data-i18n="shortcuts.ctrlShiftQ.why">Why this
-                            exists:</strong><br>
-                        <code
-                            style="background:#1e293b; padding:2px 7px; border-radius:4px; font-size:12px;">Ctrl+Alt</code>
-                        <span data-i18n="shortcuts.ctrlShiftQ.explain1">only converts words it can verify in the
-                            dictionary — this protects intentional bilingual text</span>
-                        from being changed. <code
-                            style="background:#1e293b; padding:2px 7px; border-radius:4px; font-size:12px;">Ctrl+Shift+Q</code>
-                        <span data-i18n="shortcuts.ctrlShiftQ.explain2">removes that filter entirely, making it the
-                            universal tool for any script-based layout swap.</span>
-                    </p>
+                    <label data-i18n="shortcuts.selection.label">Select the text, then press Ctrl+Alt</label>
+                    <textarea rows="2" data-fixed="excited">ثءؤهفثي</textarea>
+                    <button class="demo-btn full" data-i18n="shortcuts.selection.btn">▶ Try it</button>
+                    <div class="hint" data-i18n="shortcuts.selection.hint">Expected: excited</div>
                 </div>
             </div>
         </div>
@@ -243,7 +193,7 @@
                     <h3 data-i18n="shortcuts.ctrlZ.h">Undo the last correction</h3>
                     <p data-i18n="shortcuts.ctrlZ.p">Every correction is saved in a per-session stack. Press Ctrl+Z
                         immediately after any correction
-                        to restore the original text exactly as it was. Works for all three correction methods. Press
+                        to restore the original text exactly as it was. It never overwrites text you typed after the correction. Press
                         multiple times to undo multiple corrections in reverse order.</p>
                 </div>
             </div>
@@ -421,8 +371,7 @@
             <p data-i18n-html="playground.note2">
                 The <strong>Fix it</strong> buttons below simulate the same behavior for learning purposes. To use the
                 real shortcuts on live text fields, open any normal website and press
-                <kbd>Ctrl</kbd>+<kbd>Alt</kbd>, <kbd>Ctrl</kbd>+<kbd>Q</kbd>, or
-                <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>.
+                <kbd>Ctrl</kbd>+<kbd>Alt</kbd>.
                 Go to any <strong>www.</strong> website (for example, <strong>www.google.com</strong>) and try it live
                 there.
             </p>

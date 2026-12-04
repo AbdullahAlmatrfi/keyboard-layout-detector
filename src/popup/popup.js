@@ -1,7 +1,5 @@
 // Keyboard Layout Detector Popup Logic
-const fixCurrentWordBtn = document.getElementById('fixCurrentWord');
-const autoFixAllBtn = document.getElementById('autoFixAll');
-const forceFixAllBtn = document.getElementById('forceFixAll');
+const convertBtn = document.getElementById('convertBtn');
 const undoBtn = document.getElementById('undoBtn');
 const pauseExtension = document.getElementById('pauseExtension');
 const status = document.getElementById('status');
@@ -35,21 +33,21 @@ chrome.storage.sync.get(['pauseExtension'], (data) => {
   updateStatus();
 });
 
+function setActionsEnabled(enabled) {
+  [convertBtn, undoBtn].forEach((btn) => {
+    btn.disabled = !enabled;
+    btn.style.opacity = enabled ? '1' : '0.5';
+  });
+}
+
 function updateStatus() {
   if (!termsAccepted) {
     status.textContent = 'Accept Terms of Use to activate extension';
     statusIcon.className = 'status-icon paused';
     statusIcon.textContent = '🔒';
-    fixCurrentWordBtn.disabled = true;
-    autoFixAllBtn.disabled = true;
-    forceFixAllBtn.disabled = true;
-    undoBtn.disabled = true;
+    setActionsEnabled(false);
     feedbackSubmit.disabled = true;
     pauseExtension.disabled = true;
-    fixCurrentWordBtn.style.opacity = '0.5';
-    autoFixAllBtn.style.opacity = '0.5';
-    forceFixAllBtn.style.opacity = '0.5';
-    undoBtn.style.opacity = '0.5';
     return;
   }
 
@@ -60,26 +58,12 @@ function updateStatus() {
     status.textContent = 'Extension is paused';
     statusIcon.className = 'status-icon paused';
     statusIcon.textContent = '⏸️';
-    fixCurrentWordBtn.disabled = true;
-    autoFixAllBtn.disabled = true;
-    forceFixAllBtn.disabled = true;
-    undoBtn.disabled = true;
-    fixCurrentWordBtn.style.opacity = '0.5';
-    autoFixAllBtn.style.opacity = '0.5';
-    forceFixAllBtn.style.opacity = '0.5';
-    undoBtn.style.opacity = '0.5';
+    setActionsEnabled(false);
   } else {
     status.textContent = 'Ready to fix layouts';
     statusIcon.className = 'status-icon active';
     statusIcon.textContent = '●';
-    fixCurrentWordBtn.disabled = false;
-    autoFixAllBtn.disabled = false;
-    forceFixAllBtn.disabled = false;
-    undoBtn.disabled = false;
-    fixCurrentWordBtn.style.opacity = '1';
-    autoFixAllBtn.style.opacity = '1';
-    forceFixAllBtn.style.opacity = '1';
-    undoBtn.style.opacity = '1';
+    setActionsEnabled(true);
     checkUndoAvailability();
   }
 }
@@ -206,81 +190,31 @@ function getLastShortcutFromStorage() {
   });
 }
 
-// Fix Current Word button
-fixCurrentWordBtn.addEventListener('click', () => {
+// Smart Convert button
+convertBtn.addEventListener('click', () => {
   if (!termsAccepted) {
     openConsentPage();
     return;
   }
-  lastShortcutUsed = 'Ctrl+Q';
+  lastShortcutUsed = 'popup';
   if (pauseExtension.checked) return;
+
+  status.textContent = '🔍 Scanning...';
 
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     if (!tabs || !tabs[0]) return;
-    chrome.tabs.sendMessage(tabs[0].id, { action: 'fixCurrentWord' }, (response) => {
-      if (chrome.runtime.lastError) { status.textContent = '❌ No active text field'; setTimeout(() => updateStatus(), 2000); return; }
-      if (response && response.success) {
-        status.textContent = `✅ Fixed: "${response.original}" → "${response.converted}"`;
+    chrome.tabs.sendMessage(tabs[0].id, { action: 'convert' }, (response) => {
+      if (chrome.runtime.lastError || !response) {
+        status.textContent = '❌ No active text field';
+      } else if (response.count > 0) {
+        status.textContent = `🎉 Fixed ${response.count} word(s)`;
         checkUndoAvailability();
-        setTimeout(() => updateStatus(), 3000);
-      } else {
-        status.textContent = '❌ No word to fix found';
-        setTimeout(() => updateStatus(), 2000);
-      }
-    });
-  });
-});
-
-// Auto-Fix All Words button
-autoFixAllBtn.addEventListener('click', () => {
-  if (!termsAccepted) {
-    openConsentPage();
-    return;
-  }
-  lastShortcutUsed = 'Ctrl+Alt';
-  if (pauseExtension.checked) return;
-
-  status.textContent = '🔍 Scanning for wrong words...';
-
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    if (!tabs || !tabs[0]) return;
-    chrome.tabs.sendMessage(tabs[0].id, { action: 'autoFixAll' }, (response) => {
-      if (chrome.runtime.lastError) { status.textContent = '❌ No active text field'; setTimeout(() => updateStatus(), 2000); return; }
-      if (response && response.count > 0) {
-        status.textContent = `🎉 Fixed ${response.count} word(s) with epic animations!`;
-        checkUndoAvailability();
-        setTimeout(() => updateStatus(), 4000);
-      } else {
+      } else if (response.success) {
         status.textContent = '✅ No wrong words found';
-        setTimeout(() => updateStatus(), 2000);
-      }
-    });
-  });
-});
-
-// Force Fix All Words button
-forceFixAllBtn.addEventListener('click', () => {
-  if (!termsAccepted) {
-    openConsentPage();
-    return;
-  }
-  lastShortcutUsed = 'Ctrl+Shift+Q';
-  if (pauseExtension.checked) return;
-
-  status.textContent = '💪 Force-converting all words...';
-
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    if (!tabs || !tabs[0]) return;
-    chrome.tabs.sendMessage(tabs[0].id, { action: 'forceFixAll' }, (response) => {
-      if (chrome.runtime.lastError) { status.textContent = '❌ No active text field'; setTimeout(() => updateStatus(), 2000); return; }
-      if (response && response.success) {
-        status.textContent = '💪 Force-fixed all words!';
-        checkUndoAvailability();
-        setTimeout(() => updateStatus(), 4000);
       } else {
-        status.textContent = response?.message || '❌ No words to convert';
-        setTimeout(() => updateStatus(), 2000);
+        status.textContent = `❌ ${response.message || 'Could not convert'}`;
       }
+      setTimeout(() => updateStatus(), 3000);
     });
   });
 });

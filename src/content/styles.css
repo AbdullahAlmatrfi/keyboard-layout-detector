@@ -365,7 +365,7 @@
   transform: scale(0.8);
 }
 
-/* Correct Word Highlighting — green, shown during Smart Scan */
+/* Correct Word Highlighting — green, shown during Smart Convert */
 .correct-word-highlight {
   position: fixed;
   pointer-events: none;
